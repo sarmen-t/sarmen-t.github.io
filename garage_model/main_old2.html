@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>Garage 3D Layout</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#bcd3e6 0%,#e9eef0 55%,#f1ede4 100%);color:#1d232a;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#scene{width:100%;height:100%;display:block;touch-action:none}
+#panel{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:min(320px,calc(100% - 24px));box-sizing:border-box;background:rgba(255,255,255,.94);padding:10px 12px;border-radius:10px;box-shadow:0 2px 14px #0002;font-size:12.5px;line-height:1.4}
+#panel .muted{color:#5d6670}
+#controls{position:absolute;left:12px;right:12px;bottom:calc(50px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+button{border:0;border-radius:8px;background:#fff;color:#1d232a;padding:9px 11px;box-shadow:0 2px 8px #0002;font:600 13px system-ui,sans-serif;cursor:pointer}
+#hint{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;background:#ffffffdf;padding:6px 10px;border-radius:8px;font-size:11.5px;color:#3f4850;text-align:center}
+button.on{background:#1d232a;color:#fff}
+</style></head><body>
+<canvas id="scene"></canvas>
+<div id="panel"><strong>Garage — proposed layout</strong><br><span class="muted">17′4″ × 19′ interior, 8′2″ ceiling · 7′5″ × 5′ bathroom + 17′4″ × 15′ shed at the back</span><br>Drag to orbit, pinch or scroll to zoom. Tap any door in the scene to open it, or use the door buttons. “Walls” cuts away the back walls.</div>
+<div id="controls"><button id="iso">Isometric</button><button id="top">Top</button><button id="front">Front</button><button id="tv">TV wall</button><button id="bath">Bathroom</button><button id="shed">Shed</button><button id="cut">Walls: full</button><button id="roll">Shed door: closed</button><button id="kitchen">kitchen side door</button><button id="bathIn">bathroom interior door</button><button id="patio">Patio: on</button><button id="bathOut">bathroom exterior door</button><button id="ceil">Roof: off</button></div>
+<div id="hint">Concept only — sizes, roof pitch and door positions are estimates.</div>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+const $ = (s) => document.querySelector(s);
+const renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 250);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI * 0.49;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9b9b9b, 1.5));
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+// origin: rear-left fence corner = (0,0). All coordinates below are in this frame.
+for (const [x, z] of [
+  [33, 36.163],
+  [41, 36.163],
+  [33, 44.163],
+  [41, 44.163],
+]) {
+  const p = new THREE.PointLight(0xfff4e0, 30, 34, 2);
+  p.position.set(x, 7.2, z);
+  scene.add(p);
+}
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(29, 18, 52.163);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, far: 140 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+const mat = (c, r = 0.8, m = 0, o = {}) => {
+  const q = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o });
+  q.envMapIntensity = m > 0.3 ? 0.9 : 0.4;
+  return q;
+};
+function rnd(a) {
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function tex(w, h, draw, srgb = true, rep = 1) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  draw(c.getContext("2d"), w, h, rnd(11));
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.repeat.set(rep, rep);
+  return t;
+}
+function blot(q, x, y, R, c) {
+  const W = q.canvas.width,
+    H = q.canvas.height,
+    e = c.replace(/[\d.]+\)$/, "0)");
+  for (const dx of [-W, 0, W])
+    for (const dy of [-H, 0, H]) {
+      const g = q.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R);
+      g.addColorStop(0, c);
+      g.addColorStop(1, e);
+      q.fillStyle = g;
+      q.fillRect(x + dx - R, y + dy - R, R * 2, R * 2);
+    }
+}
+const concreteMap = tex(1024, 1024, (q, w, h, r) => {
+  q.fillStyle = "#8f8e89";
+  q.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++)
+    blot(q, r() * w, r() * h, 40 + r() * 140, r() < 0.6 ? "rgba(60,60,56,.16)" : "rgba(190,188,178,.14)");
+  for (let i = 0; i < 9; i++) blot(q, r() * w, r() * h, 25 + r() * 55, "rgba(176,160,128,.30)");
+  for (let i = 0; i < 9000; i++) {
+    q.fillStyle = r() < 0.5 ? "rgba(40,40,38,.18)" : "rgba(215,213,205,.16)";
+    q.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
+  }
+  q.strokeStyle = "rgba(35,35,33,.5)";
+  q.lineWidth = 1.2;
+  for (let k = 0; k < 2; k++) {
+    let x = 200 + r() * 600,
+      y = 100 + r() * 300;
+    q.beginPath();
+    q.moveTo(x, y);
+    for (let s = 0; s < 14; s++) {
+      x += (r() - 0.5) * 60;
+      y += r() * 38;
+      q.lineTo(x, y);
+    }
+    q.stroke();
+  }
+});
+const brushed = tex(512, 512, (q, w, h, r) => {
+  q.fillStyle = "#d3d6d9";
+  q.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1600; i++) {
+    const y = r() * h,
+      x = r() * w,
+      l = 40 + r() * 220;
+    q.fillStyle = r() < 0.5 ? "rgba(255,255,255,.14)" : "rgba(70,76,82,.10)";
+    q.fillRect(x, y, l, 1);
+    if (x + l > w) q.fillRect(x - w, y, l, 1);
+  }
+});
+const quartzMap = tex(512, 512, (q, w, h, r) => {
+  q.fillStyle = "#eee7d8";
+  q.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i++)
+    blot(q, r() * w, r() * h, 40 + r() * 90, r() < 0.5 ? "rgba(214,200,172,.28)" : "rgba(250,246,236,.30)");
+  for (let k = 0; k < 9; k++) {
+    let x = r() * w,
+      y = r() * h,
+      a = r() * 6.28;
+    const P = [];
+    for (let s = 0; s < 26; s++) {
+      a += (r() - 0.5) * 0.9;
+      x += Math.cos(a) * 22;
+      y += Math.sin(a) * 22;
+      P.push([x, y]);
+    }
+    for (const [lw, col] of [
+      [7, "rgba(190,168,128,.14)"],
+      [2.5, "rgba(168,146,108,.32)"],
+      [1, "rgba(120,112,98,.35)"],
+    ]) {
+      q.strokeStyle = col;
+      q.lineWidth = lw;
+      q.beginPath();
+      q.moveTo(P[0][0], P[0][1]);
+      for (const p of P) q.lineTo(p[0], p[1]);
+      q.stroke();
+    }
+  }
+  for (let i = 0; i < 2500; i++) {
+    q.fillStyle = r() < 0.5 ? "rgba(150,135,110,.18)" : "rgba(255,255,250,.35)";
+    q.fillRect(r() * w, r() * h, 1.5, 1.5);
+  }
+});
+const grain = tex(
+  128,
+  128,
+  (q, w, h, r) => {
+    q.fillStyle = "#808080";
+    q.fillRect(0, 0, w, h);
+    for (let i = 0; i < 700; i++) {
+      const g = (90 + r() * 90) | 0;
+      q.fillStyle = "rgb(" + g + "," + g + "," + g + ")";
+      q.beginPath();
+      q.arc(r() * w, r() * h, 1 + r() * 2.2, 0, 6.3);
+      q.fill();
+    }
+  },
+  true,
+  6,
+);
+const rubTex = tex(256, 256, (q, w, h, r) => {
+  q.fillStyle = "#8a8a8a";
+  q.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++) {
+    const g = (r() < 0.5 ? 60 + r() * 50 : 150 + r() * 90) | 0;
+    q.fillStyle = "rgb(" + g + "," + g + "," + g + ")";
+    q.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
+  }
+});
+const peel = tex(
+  256,
+  256,
+  (q, w, h, r) => {
+    q.fillStyle = "#808080";
+    q.fillRect(0, 0, w, h);
+    for (let i = 0; i < 3500; i++) {
+      const g = (100 + r() * 60) | 0;
+      q.fillStyle = "rgb(" + g + "," + g + "," + g + ")";
+      q.beginPath();
+      q.arc(r() * w, r() * h, 1 + r() * 3, 0, 6.3);
+      q.fill();
+    }
+  },
+  false,
+);
+const trim = mat(0xffffff),
+  wall = mat(0xf4f3ef, 0.92, 0, { bumpMap: peel, bumpScale: 0.5 }),
+  concrete = mat(0xffffff, 0.95, 0, { map: concreteMap, bumpMap: concreteMap, bumpScale: 0.9 }),
+  dark = mat(0x17191c, 0.55, 0.25),
+  steel = mat(0xaeb4b9, 0.35, 0.85, { map: brushed }),
+  black = mat(0x101215, 0.65),
+  pad = mat(0x303136, 0.5, 0, { map: grain, bumpMap: grain, bumpScale: 0.6 }),
+  cabinet = mat(0xfafafa, 0.5),
+  counter = mat(0xffffff, 0.22, 0, { map: quartzMap }),
+  rackM = mat(0x9aa0a5, 0.45, 0.55, { map: brushed }),
+  plate = mat(0x14161a, 0.6, 0.2),
+  rubber = mat(0x3b3e42, 0.95, 0, { map: rubTex, bumpMap: rubTex, bumpScale: 0.7 }),
+  glass = new THREE.MeshStandardMaterial({ color: 0x9bb7c6, transparent: true, opacity: 0.35, roughness: 0.15 }),
+  lamp = new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  ghost = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false });
+const room = new THREE.Group();
+scene.add(room);
+function box(x, y, z, w, h, d, m, g = room, u = 0) {
+  const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  if (u) {
+    const uv = o.geometry.attributes.uv,
+      D = [
+        [d, h],
+        [d, h],
+        [w, d],
+        [w, d],
+        [w, h],
+        [w, h],
+      ];
+    for (let f = 0; f < 6; f++)
+      for (let i = 0; i < 4; i++) {
+        const j = f * 4 + i;
+        uv.setXY(j, (uv.getX(j) * D[f][0]) / u, (uv.getY(j) * D[f][1]) / u);
+      }
+  }
+  o.position.set(x, y, z);
+  o.castShadow = true;
+  o.receiveShadow = true;
+  g.add(o);
+  return o;
+}
+function cyl(x, y, z, r, len, m, axis = "x", g = room) {
+  const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 24), m);
+  if (axis === "x") o.rotation.z = Math.PI / 2;
+  if (axis === "z") o.rotation.x = Math.PI / 2;
+  o.position.set(x, y, z);
+  o.castShadow = true;
+  g.add(o);
+  return o;
+}
+// ---- Measured shell: interior 17'4" x 19' usable, ceiling 8'2". x = left/right, z = back(-)/front(+) ----
+const X = 8.667,
+  Z = 9.5,
+  H = 8.167,
+  T = 0.33;
+const wallG = new THREE.Group();
+room.add(wallG);
+let cut = false;
+const porc = mat(0xfdfdfb, 0.2);
+const doorWood = mat(0xffffff, 0.55, 0, {
+  map: tex(256, 256, (q, w, h, r) => {
+    q.fillStyle = "#a97a46";
+    q.fillRect(0, 0, w, h);
+    for (let i = 0; i < 220; i++) {
+      const x = r() * w;
+      q.strokeStyle = (r() < 0.5 ? "rgba(96,60,26," : "rgba(214,170,110,") + (0.15 + r() * 0.25) + ")";
+      q.lineWidth = 0.6 + r() * 1.8;
+      q.beginPath();
+      q.moveTo(x, 0);
+      for (let y = 0; y <= h; y += 16) q.lineTo(x + Math.sin(y * 0.05 + x) * 3 + (r() - 0.5) * 1.5, y);
+      q.stroke();
+    }
+  }),
+});
+const stuccoTex = tex(256, 256, (q, w, h, r) => {
+  q.fillStyle = "#ece2cb";
+  q.fillRect(0, 0, w, h);
+  for (let i = 0; i < 30; i++)
+    blot(q, r() * w, r() * h, 20 + r() * 50, r() < 0.5 ? "rgba(255,250,235,.25)" : "rgba(190,172,140,.18)");
+  for (let i = 0; i < 4500; i++) {
+    q.fillStyle = r() < 0.5 ? "rgba(150,132,100,.35)" : "rgba(255,252,240,.5)";
+    const z = 1 + r() * 2.5;
+    q.fillRect(r() * w, r() * h, z, z);
+  }
+});
+const stucco = mat(0xffffff, 0.95, 0, { map: stuccoTex, bumpMap: stuccoTex, bumpScale: 1.4 });
+const fenceM = mat(0xffffff, 0.9, 0, {
+  map: tex(512, 512, (q, w, h, r) => {
+    for (let i = 0; i < 12; i++) {
+      const x = (i * w) / 12,
+        t = r();
+      q.fillStyle = "rgb(" + ((150 + t * 30) | 0) + "," + ((105 + t * 25) | 0) + "," + ((62 + t * 18) | 0) + ")";
+      q.fillRect(x, 0, w / 12, h);
+      for (let k = 0; k < 14; k++) {
+        q.strokeStyle = "rgba(70,42,20," + (0.12 + r() * 0.2) + ")";
+        q.lineWidth = 0.6 + r();
+        q.beginPath();
+        const gx = x + (r() * w) / 12;
+        q.moveTo(gx, 0);
+        q.lineTo(gx + (r() - 0.5) * 4, h);
+        q.stroke();
+      }
+      q.fillStyle = "rgba(40,24,10,.55)";
+      q.fillRect(x, 0, 1.5, h);
+    }
+  }),
+});
+const tile = mat(0xffffff, 0.35, 0, {
+  map: tex(256, 256, (q, w, h, r) => {
+    q.fillStyle = "#d8dbdd";
+    q.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) {
+      q.fillStyle = "rgba(255,255,255," + (0.05 + r() * 0.12) + ")";
+      q.fillRect((i % 2) * 128, (i >> 1) * 128, 128, 128);
+    }
+    q.fillStyle = "#a9adb0";
+    q.fillRect(0, 0, w, 3);
+    q.fillRect(0, 128, w, 3);
+    q.fillRect(0, 0, 3, h);
+    q.fillRect(128, 0, 3, h);
+  }),
+});
+function cutout(cx, cz, w, d, ow, od, y, m, u) {
+  const sx = (w - ow) / 2,
+    sz = (d - od) / 2;
+  for (const s of [-1, 1]) {
+    box(cx + (s * (ow + sx)) / 2, y, cz, sx, 0.18, d, m, room, u);
+    box(cx, y, cz + (s * (od + sz)) / 2, ow, 0.18, sz, m, room, u);
+  }
+}
+function bowl(cx, cz, ow, od, top, dep, m) {
+  const y = top - dep,
+    t = 0.05;
+  box(cx, y, cz, ow - 0.02, 0.05, od - 0.02, m);
+  for (const s of [-1, 1]) {
+    box(cx, y + dep / 2, cz + s * (od / 2 - t / 2), ow, dep - 0.004, t, m);
+    box(cx + s * (ow / 2 - t / 2), y + dep / 2, cz, t, dep - 0.004, od - 2 * t, m);
+  }
+}
+function shaker(p, y, c, w, h, f = 0.2, ax = "x", sg = 1) {
+  const o = p + sg * 0.02;
+  for (const q of [-1, 1]) {
+    if (ax === "x") {
+      box(o, y + (q * (h - f)) / 2, c, 0.04, f, w, cabinet).castShadow = false;
+      box(o, y, c + (q * (w - f)) / 2, 0.04, h, f, cabinet).castShadow = false;
+    } else {
+      box(c, y + (q * (h - f)) / 2, o, w, f, 0.04, cabinet).castShadow = false;
+      box(c + (q * (w - f)) / 2, y, o, f, h, 0.04, cabinet).castShadow = false;
+    }
+  }
+}
+const pull = (p, y, c, l, v = true, ax = "x", sg = 1) =>
+  ax === "x"
+    ? box(p + sg * 0.07, y, c, 0.06, v ? l : 0.06, v ? 0.06 : l, steel)
+    : box(c, y, p + sg * 0.07, v ? 0.06 : l, v ? l : 0.06, 0.06, steel);
+function bench(x, z, rot, inc) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  room.add(g);
+  box(0, 0.55, 0, 0.3, 0.2, 3.4, black, g);
+  box(0, 0.12, -1.5, 1.3, 0.24, 0.35, black, g);
+  box(0, 0.12, 1.5, 1.3, 0.24, 0.35, black, g);
+  box(0, 1.3, 1, 1, 0.28, 1.1, pad, g);
+  const b = box(0, 1.3, -0.9, 1, 0.28, 2.2, pad, g);
+  if (inc) {
+    b.rotation.x = 0.5;
+    b.position.set(0, 1.8, -0.8);
+  }
+}
+// floors + walls
+box(37, -0.18, 40.163, 2 * X, 0.36, 2 * Z, concrete, room, 10);
+box(28, H / 2, 34.08, T, H, 7.5, wall, wallG, 3);
+box(28, H / 2, 45.288, T, H, 8.75, wall, wallG, 3);
+box(28, 7.4835, 39.3715, T, 1.367, 3.083, wall, wallG, 3);
+box(27.99, H / 2, 34.08, 0.02, H, 7.5, stucco, wallG, 1);
+box(27.99, H / 2, 45.288, 0.02, H, 8.75, stucco, wallG, 1);
+box(27.99, 7.4835, 39.3715, 0.02, 1.367, 3.083, stucco, wallG, 1);
+box(45.8335, H / 2, 39.9985, T, H, 2 * Z + T, wall, wallG, 3);
+box(45.8435, H / 2, 39.9985, 0.02, H, 2 * Z + T, stucco, wallG, 1);
+const bz = 30.3285;
+box(30.55, H / 2, bz, 5.1, H, T, wall, wallG, 3);
+box(40.8835, H / 2, bz, 10.233, H, T, wall, wallG, 3);
+box(34.4335, 7.46, bz, 2.667, 1.417, T, wall, wallG, 3); // back wall with 32" bathroom opening
+for (const x of [33.05, 35.82]) box(x, 3.4, bz, 0.1, 6.8, T + 0.08, trim, wallG);
+box(34.4335, 6.8, bz, 2.76, 0.1, T + 0.08, trim, wallG);
+// attached extension: the garage walls continue back. Bathroom (8'4" x 5', flush with left wall) + shed.
+const ZF = 30.33,
+  ZRi = 15.33,
+  ZRo = 15.0,
+  rt = (z) => H + (z - ZF) / 12;
+function wallpoly(x0, pts, g, m, th = T) {
+  const sh = new THREE.Shape();
+  pts.forEach(([z, y], i) => (i ? sh.lineTo(-z, y) : sh.moveTo(-z, y)));
+  const o = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }), m);
+  o.rotation.y = Math.PI / 2;
+  o.position.x = x0;
+  o.castShadow = m !== ghost;
+  o.receiveShadow = true;
+  g.add(o);
+}
+const pts = (z1, z2, y0) => [
+  [z1, y0],
+  [z2, y0],
+  [z2, rt(z2)],
+  [z1, rt(z1)],
+];
+const seg = (x0, z1, z2, y0 = 0, ex = 1) => {
+  wallpoly(x0, pts(z1, z2, y0), wallG, wall);
+  if (ex) wallpoly(x0 < 0 ? x0 - 0.02 : x0 + T, pts(z1, z2, y0), wallG, stucco, 0.02);
+};
+box(37, -0.18, 22.83, 2 * X, 0.36, ZF - ZRi, concrete, room, 10);
+box(32.05, -0.06, 28.0, 7.434, 0.16, 5.333, tile, room, 2);
+seg(45.667, ZF, ZRo);
+box(37, rt(ZRi) / 2, 15.165, 2 * X + 2 * T, rt(ZRi), T, wall, wallG, 3);
+box(37, rt(ZRi) / 2, 14.99, 2 * X + 2 * T, rt(ZRi), 0.02, stucco, wallG, 1);
+seg(28, ZF, 28.43);
+seg(28, 28.43, 25.763, 6.8);
+seg(28, 25.763, 23.763);
+seg(28, 23.763, 17.763, 6.5);
+seg(28, 17.763, ZRo);
+seg(35.767, ZF, 25.0, 0, 0);
+box(32.2155, 3.87, 25.165, 7.764, 7.737, T, wall, wallG, 3);
+for (const z of [28.43, 25.763]) box(28.167, 3.4, z, T + 0.08, 6.8, 0.1, trim, wallG);
+box(28.167, 6.8, 27.0965, T + 0.08, 0.1, 2.767, trim, wallG);
+function leaf(hx, hz, w, alongX) {
+  const g = new THREE.Group();
+  g.position.set(hx, 0, hz);
+  wallG.add(g);
+  const dm = doorWood;
+  if (alongX) {
+    box(-w / 2, 3.35, -0.05, w, 6.7, 0.1, dm, g, 3);
+    cyl(-w + 0.3, 3.2, -0.12, 0.07, 0.1, steel, "z", g);
+  } else {
+    box(0.05, 3.35, w / 2, 0.1, 6.7, w, dm, g, 3);
+    cyl(0.12, 3.2, w - 0.3, 0.07, 0.1, steel, "x", g);
+  }
+  return g;
+}
+const bathInG = leaf(35.767, ZF, 2.667, true);
+const bathOutG = leaf(28.333, 25.763, 2.667, false);
+let bInT = 0,
+  bInTo = 0;
+let bOutT = 0,
+  bOutTo = 0;
+// roll-up shed door (6' x 6'6", openable)
+const rollG = new THREE.Group();
+rollG.position.set(0, 6.5, 0);
+wallG.add(rollG);
+let rollT = 0,
+  rollTo = 0;
+box(28.166, -3.25, 20.763, 0.12, 6.5, 6, mat(0xd5d7da, 0.45, 0.5), rollG);
+for (let y = 0.4; y < 6.5; y += 0.4) box(28.24, y - 6.5, 20.763, 0.04, 0.05, 6, mat(0xa9adb1, 0.5, 0.5), rollG);
+box(28.26, -6.1, 20.763, 0.08, 0.3, 0.8, dark, rollG);
+box(28.5, 6.75, 20.763, 0.5, 0.5, 6.3, steel, wallG);
+// ceilings (toggle), lights, duct
+const ceil = new THREE.Group();
+room.add(ceil);
+ceil.visible = false;
+box(37, H + 0.11, 39.993, 2 * X + 2 * T, 0.22, 2 * Z + T, wall, ceil, 3);
+{
+  const al = Math.atan(1 / 12),
+    zE = ZRo - 0.5,
+    zm = (ZF + zE) / 2,
+    r = box(37, rt(zm) + 0.12, zm, 19, 0.25, (ZF - zE) / Math.cos(al), mat(0x5f666d, 0.45, 0.6), ceil);
+  r.rotation.x = -al;
+}
+{
+  const hx = 9.75,
+    zf = 50.413,
+    zk = 29.58,
+    yE = 8.45,
+    yR = yE + hx / 3,
+    z1 = zf - hx,
+    z2 = zk + hx;
+  const FL = [37 - hx, yE, zf],
+    FR = [37 + hx, yE, zf],
+    BL = [37 - hx, yE, zk],
+    BR = [37 + hx, yE, zk],
+    RF = [37, yR, z1],
+    RB = [37, yR, z2];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [FL, FR, RF, FR, BR, RB, FR, RB, RF, BR, BL, RB, BL, FL, RF, BL, RF, RB].flat(),
+      3,
+    ),
+  );
+  g.computeVertexNormals();
+  const o = new THREE.Mesh(
+    g,
+    new THREE.MeshStandardMaterial({ color: 0x6a5f58, roughness: 0.9, side: THREE.DoubleSide }),
+  );
+  o.castShadow = true;
+  ceil.add(o);
+}
+for (const [x, z] of [
+  [33, 36.163],
+  [41, 36.163],
+  [33, 44.163],
+  [41, 44.163],
+]) {
+  box(x, H - 0.02, z, 4, 0.06, 1.2, lamp, ceil);
+}
+cyl(31.2, 7.5, 31.263, 0.35, 1.4, steel, "y", ceil);
+{
+  const p = new THREE.PointLight(0xfff4e0, 20, 34, 2);
+  p.position.set(32.5, 7, 27.863);
+  scene.add(p);
+}
+// garage door (closed, shown see-through) + tracks
+const doorM = new THREE.MeshStandardMaterial({
+    color: 0xeeeeea,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    roughness: 0.6,
+  }),
+  rib = mat(0xb9bcb9);
+box(37, 3.5, 49.763, 16, 7, 0.18, doorM).castShadow = false;
+for (const zf of [49.673, 49.853]) {
+  for (const y of [1.75, 3.5, 5.25]) box(37, y, zf, 16, 0.07, 0.04, rib).castShadow = false;
+  for (const x of [33, 37, 41]) box(x, 3.5, zf, 0.07, 7, 0.04, rib).castShadow = false;
+  for (const x of [31, 35, 39, 43])
+    box(x, 5.9, zf + (zf > 49.763 ? 0.02 : -0.02), 3.6, 0.9, 0.04, glass).castShadow = false;
+}
+for (const s of [28.8, 45.2]) cyl(s, 7.167, 43.163, 0.06, 13, steel, "z");
+// entry door on left wall
+const brass = mat(0xc9a64a, 0.3, 0.8);
+for (const z of [37.83, 40.913]) box(28, 3.4, z, T + 0.08, 6.8, 0.1, trim, wallG);
+box(28, 6.8, 39.3715, T + 0.08, 0.1, 3.283, trim, wallG);
+const kitchenG = new THREE.Group();
+kitchenG.position.set(28.22, 0, 37.83);
+wallG.add(kitchenG);
+let kT = 0,
+  kTo = 0;
+box(0, 3.35, 1.5415, 0.1, 6.7, 3.083, doorWood, kitchenG, 3);
+box(0.06, 3.6, 1.5415, 0.02, 3.4, 0.9, mat(0xdfe9ee, 0.05, 1), kitchenG);
+cyl(0, 3.2, 2.75, 0.07, 0.3, brass, "x", kitchenG);
+// ---- AREA A: laundry + utility ----
+const wm = mat(0xf6f6f4, 0.45);
+function washer(z) {
+  box(29.25, 1.45, z, 2.4, 2.9, 2.3, wm);
+  box(30.48, 2.65, z, 0.06, 0.4, 2, steel);
+  cyl(30.5, 1.4, z, 0.75, 0.08, steel);
+  cyl(30.54, 1.4, z, 0.6, 0.06, glass);
+}
+washer(45.313);
+washer(47.713);
+cutout(29.25, 42.563, 2.7, 2.8, 1.7, 1.9, 3.08, counter, 4);
+box(29.25, 3.08, 46.463, 2.7, 0.18, 5, counter, room, 4);
+box(30.55, 1.45, 42.563, 0.1, 2.9, 2.8, cabinet);
+box(29.3, 1.45, 41.213, 2.6, 2.9, 0.1, cabinet);
+box(29.3, 1.45, 43.913, 2.6, 2.9, 0.1, cabinet);
+box(29.3, 0.05, 42.563, 2.6, 0.1, 2.8, cabinet);
+const bs = mat(0xaab0b5, 0.3, 0.9, { map: brushed });
+bowl(29.25, 42.563, 1.7, 1.9, 3.17, 0.97, bs);
+cyl(29.25, 2.24, 42.563, 0.12, 0.03, dark, "y");
+cyl(28.15, 3.75, 42.563, 0.06, 1.2, steel, "y");
+cyl(28.7, 4.3, 42.563, 0.05, 1.1, steel);
+cyl(29.22, 3.95, 42.563, 0.045, 0.75, steel, "y");
+for (const z of [41.913, 43.213]) shaker(30.6, 1.6, z, 1.2, 2.4);
+pull(30.6, 2.45, 42.463);
+pull(30.6, 2.45, 42.663);
+for (const z of [42.563, 45.163]) {
+  box(28.6, 6.1, z, 1.2, 2.4, 2.5, cabinet);
+  for (const q of [-1, 1]) {
+    shaker(29.2, 6.1, z + q * 0.62, 1.1, 2.2);
+    pull(29.2, 5.35, z + q * 0.1, 0.5);
+  }
+}
+// pantry + fridge
+box(29.0, 4, 31.996, 2, 8, 2.667, cabinet);
+for (const z of [31.326, 32.666]) {
+  shaker(30.0, 1.8, z, 1.25, 3);
+  shaker(30.0, 5.625, z, 1.25, 4.35);
+}
+for (const y of [3.05, 4.2]) for (const z of [31.893, 32.103]) pull(30.0, y, z, 0.6);
+box(29.25, 3, 34.755, 2.5, 6, 2.85, mat(0xd4d7da, 0.35, 0.8, { map: brushed }));
+box(30.52, 4.5, 34.755, 0.04, 0.05, 2.75, steel);
+pull(30.5, 3.7, 35.863, 1.4);
+pull(30.5, 5.2, 35.863, 1);
+// ---- AREA B: gym ----
+const rx = 39.7,
+  rz = 32.863,
+  ux = 1.82;
+for (const sx of [-ux, ux])
+  for (const sz of [-2, 2]) {
+    box(rx + sx, 3.7, rz + sz, 0.2, 7.4, 0.2, rackM);
+    if (sz > 0) for (let y = 0.8; y < 6.9; y += 0.5) cyl(rx + sx, y, rz + sz + 0.1, 0.05, 0.12, dark, "z");
+  }
+for (const sz of [-2, 2]) box(rx, 7.35, rz + sz, 2 * ux + 0.2, 0.16, 0.16, rackM);
+for (const sx of [-ux, ux]) {
+  box(rx + sx, 7.35, rz, 0.16, 0.16, 4.2, rackM);
+  box(rx + sx, 0.1, rz, 0.3, 0.2, 4.2, black);
+}
+box(rx, 0.45, rz - 2, 2 * ux, 0.16, 0.16, rackM);
+box(rx, 7.5, rz + 2, 2 * ux, 0.1, 0.1, black);
+for (const s of [-1, 1]) box(rx + s * 1.8, 4.2, rz + 1.9, 0.25, 0.3, 0.4, black);
+cyl(rx, 4.45, rz + 1.9, 0.05, 7.2, steel);
+for (const sx of [-3.05, 3.05]) {
+  cyl(rx + sx, 4.45, rz + 1.9, 0.72, 0.22, plate);
+  cyl(rx + sx, 4.45, rz + 1.9, 0.16, 0.3, steel);
+}
+for (const s of [-1, 1]) cyl(rx + s * 2.3, 5.2, rz - 1.4, 0.6, 0.5, plate);
+bench(rx, rz + 0.3, 0, false);
+bench(44.967, 43.463, 0, true);
+{
+  const g = new THREE.Group();
+  g.position.set(44.667, 0, 31.063);
+  room.add(g);
+  for (const sx of [-0.45, 0.45]) box(sx, 3.8, 0, 0.12, 7.6, 0.12, steel, g);
+  box(0, 7.5, 0, 1.2, 0.35, 0.7, black, g);
+  box(0, 2.6, 0, 0.7, 3.2, 0.6, dark, g);
+  box(0, 0.12, 0.9, 1.6, 0.24, 2.4, black, g);
+  box(0, 1.5, 1.7, 0.9, 0.25, 0.9, pad, g);
+}
+{
+  const g = new THREE.Group();
+  g.position.set(45.417, 0, 39.963);
+  g.rotation.y = -Math.PI / 2;
+  room.add(g);
+  cyl(0, 2.5, 0, 0.12, 5, steel, "y", g);
+  box(0, 0.12, 0, 2.2, 0.24, 0.4, black, g);
+  for (const y of [1.2, 2.5, 3.8]) {
+    cyl(0, y, 0.3, 0.07, 1, steel, "z", g);
+    cyl(0, y, 0.45, 0.72, 0.2, plate, "z", g);
+    cyl(0, y, 0.7, 0.72, 0.2, plate, "z", g);
+  }
+}
+const dx = 44.717,
+  dz = 35.463;
+box(dx, 0.15, dz, 1.6, 0.3, 2.6, black);
+for (const y of [1, 2.3]) {
+  box(dx, y, dz, 1.5, 0.12, 2.4, steel);
+  for (let i = 0; i < 3; i++) {
+    const z = dz - 0.8 + i * 0.8;
+    cyl(dx, y + 0.4, z, 0.08, 1, steel);
+    for (const hx of [dx - 0.5, dx + 0.5]) cyl(hx, y + 0.4, z, 0.3, 0.3, plate);
+  }
+}
+for (const z of [dz - 1.2, dz + 1.2]) box(dx, 1.3, z, 1.5, 2.6, 0.1, black);
+{
+  const lx = 44.667,
+    lz = 47.663;
+  box(lx, 0.15, lz, 1.8, 0.3, 3.4, black);
+  box(lx, 1.5, lz - 0.6, 1.3, 0.3, 1.3, pad);
+  box(lx, 2.4, lz - 1.3, 1.2, 1.5, 0.3, pad);
+  cyl(lx, 1.4, lz + 1, 0.28, 1.3, pad);
+}
+box(41.5, 0.03, 42.963, 4.6, 0.06, 4.5, rubber, room, 2);
+box(45.517, 4.3, 43.463, 0.12, 2.65, 4.6, black);
+box(45.447, 4.3, 43.463, 0.02, 2.45, 4.4, mat(0x0a1220, 0.12, 0.4));
+// ---- bathroom ----
+{
+  const x = 31.583,
+    zb = 30.33;
+  box(x, 0.5, zb - 1, 0.7, 1, 1, porc);
+  box(x, 1.25, zb - 1.15, 1.2, 0.5, 1.5, porc);
+  box(x, 1.9, zb - 0.3, 1.35, 1.4, 0.55, porc);
+  box(x, 1.53, zb - 1.15, 1.1, 0.05, 1.3, mat(0xf0f0ee, 0.3));
+  cyl(x, 2.62, zb - 0.3, 0.08, 0.06, steel, "y");
+}
+const vx = 29.333,
+  vz = 29.58;
+box(vx, 1.375, 28.88, 2, 2.75, 0.1, cabinet);
+box(28.383, 1.375, vz, 0.1, 2.75, 1.5, cabinet);
+box(30.283, 1.375, vz, 0.1, 2.75, 1.5, cabinet);
+box(vx, 0.05, vz, 2, 0.1, 1.5, cabinet);
+cutout(vx, vz, 2.1, 1.7, 1.3, 1.1, 2.84, counter, 4);
+bowl(vx, vz, 1.3, 1.1, 2.93, 0.55, porc);
+cyl(vx, 3.2, 30.263, 0.05, 0.55, steel, "y");
+cyl(vx, 3.42, 29.863, 0.04, 0.8, steel, "z");
+cyl(vx, 3.2, 29.493, 0.035, 0.45, steel, "y");
+for (const q of [-0.5, 0.5]) shaker(25.667, 1.4, vx + q, 0.9, 2.4, 0.2, "z", -1);
+pull(25.667, 2.3, vx - 0.1, 0.4, true, "z", -1);
+pull(25.667, 2.3, vx + 0.1, 0.4, true, "z", -1);
+box(vx, 5, 30.303, 1.8, 2.4, 0.04, mat(0xdfe9ee, 0.05, 1), wallG);
+// ---- shed: shelving + work tables ----
+const shelfM = mat(0x7f868c, 0.5, 0.7, { map: brushed }),
+  wood = mat(0xb28d58, 0.7),
+  woodTop = mat(0xc9a56e, 0.65),
+  tote = [mat(0x3a3d42), mat(0x2f6f9f), mat(0xc8b79a), mat(0xb23a2e)];
+function rack(cx, cz, w, d, h, n) {
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) box(cx + sx * (w / 2 - 0.05), h / 2, cz + sz * (d / 2 - 0.05), 0.1, h, 0.1, shelfM);
+  const Lx = w >= d,
+    L = Lx ? w : d,
+    S = Lx ? d : w;
+  for (let i = 0; i < n; i++) {
+    const y = 0.4 + (i * (h - 0.5)) / (n - 1);
+    box(cx, y, cz, w, 0.08, d, wood);
+    if (i < n - 1)
+      for (let j = 0; j < 2; j++) {
+        const hh = 0.35 + 0.1 * ((i + j) % 3),
+          lw = L * 0.26,
+          sd = S * 0.6,
+          off = (j ? 0.22 : -0.25) * L;
+        box(
+          cx + (Lx ? off : 0),
+          y + 0.04 + hh / 2,
+          cz + (Lx ? 0 : off),
+          Lx ? lw : sd,
+          hh,
+          Lx ? sd : lw,
+          tote[(i + j) % 4],
+        );
+      }
+  }
+}
+rack(35, 16.205, 4, 1.75, 6, 4);
+rack(39, 16.205, 4, 1.75, 6, 4);
+rack(38.6, 29.58, 4, 1.5, 6.5, 4);
+rack(42.7, 29.58, 4, 1.5, 6.5, 4);
+function table(cx, cz, w, d) {
+  box(cx, 3, cz, w, 0.15, d, woodTop);
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) box(cx + sx * (w / 2 - 0.15), 1.5, cz + sz * (d / 2 - 0.15), 0.15, 3, 0.15, shelfM);
+  box(cx, 0.8, cz, w - 0.3, 0.08, d - 0.3, wood);
+}
+table(44.417, 24.63, 2.5, 6.4);
+box(45.64, 4.8, 24.63, 0.05, 3, 6.4, mat(0xc9ad7f, 0.8));
+box(44, 3.3, 22.663, 0.5, 0.4, 0.5, dark);
+table(38.5, 22.763, 5, 3);
+box(37.9, 3.45, 22.763, 1.4, 0.7, 1, mat(0xc0392b, 0.6));
+box(39.7, 3.3, 22.963, 1, 0.4, 0.8, black);
+{
+  const p = new THREE.PointLight(0xfff4e0, 25, 34, 2);
+  p.position.set(39, 6.2, 24.163);
+  scene.add(p);
+}
+
+// ---- site: ground, L-shaped grass, 6' solid wood fence on the back line + 70' side fences,
+// two tall fruit trees, large slab left of the garage, front slab, 4' walkway ----
+box(25, -0.55, 25.163, 160, 0.2, 160, mat(0xd9d6cc, 0.98));
+
+const grassMat = mat(0xffffff, 0.95, 0, {
+  map: tex(256, 256, (q, w, h, r) => {
+    q.fillStyle = "#5b8c3a";
+    q.fillRect(0, 0, w, h);
+    for (let i = 0; i < 5000; i++) {
+      q.fillStyle = r() < 0.5 ? "rgba(40,90,30,.35)" : "rgba(135,180,75,.3)";
+      q.fillRect(r() * w, r() * h, 1 + r() * 2, 2 + r() * 4);
+    }
+  }),
+});
+
+// Geometry reference (new frame: rear-left fence corner = 0,0)
+const GZ1 = 0,                 // rear fence line
+  gx1 = 0, gx2 = 47,           // full property width
+  shedX1 = 28, shedX2 = 45.667, // shed footprint x-range
+  SHED_FRONT = ZF,             // 30.33
+  SHED_BACK = ZRi,             // 15.33
+  walkX1 = 24, walkX2 = 28,    // 4' walkway, outside the shed's left wall
+  walkZ1 = ZRo,                // 15.0
+  walkZ2 = 25;                 // stop at the start of the large slab
+
+// large slab left of the garage: within 3' of the left fence (x=3) to the garage wall (x=28),
+// 25' to 70' from the rear fence
+const slabX1 = 3, slabX2 = 28,
+  slabZ1 = GZ1 + 25, // 25
+  slabZ2 = GZ1 + 70; // 70
+box((slabX1 + slabX2) / 2, -0.18, (slabZ1 + slabZ2) / 2, slabX2 - slabX1, 0.36, slabZ2 - slabZ1, concrete, room, 10);
+for (const z of [30, 40, 50, 60]) box((slabX1 + slabX2) / 2, 0.01, z, slabX2 - slabX1, 0.02, 0.05, mat(0x6b6a66));
+
+// front slab: 1' from the right fence (x=46) to the large slab (x=28)
+const frontX1 = 28,
+  frontX2 = 46,
+  frontZ1 = Z + T / 2 + 40.163, // 49.828
+  frontZ2 = slabZ2;             // 70
+box((frontX1 + frontX2) / 2, -0.18, (frontZ1 + frontZ2) / 2, frontX2 - frontX1, 0.36, frontZ2 - frontZ1, concrete, room, 10);
+for (const x of [34, 40]) box(x, 0.01, (frontZ1 + frontZ2) / 2, 0.05, 0.02, frontZ2 - frontZ1, mat(0x6b6a66));
+
+// ---- patio cover over the garage-door apron ----
+const patioG = new THREE.Group();   // posts + beams (always visible)
+room.add(patioG);
+const roofG = new THREE.Group();    // roof panel only (toggled)
+room.add(roofG);
+
+const pKitX = 28.3, pTvX = 45.7;
+const pZback = frontZ1 + 0.2;
+const dKit = 11, dTv = 20;
+const pKitZ = pZback + dKit;
+const pTvZ = pZback + dTv;
+const postH = 8.5, postW = 0.292, postD = 0.292;   // 4x6 dressed
+const beamW = 0.292, beamH = 0.458;
+const postMat = mat(0x8a6d4b, 0.75, 0, { map: brushed });
+const patioMat = mat(0xd8d2c4, 0.8, 0, { map: brushed, bumpMap: brushed, bumpScale: 0.4 });
+
+// four posts
+for (const [px, pz] of [
+  [pKitX, pZback],
+  [pKitX, pKitZ],
+  [pTvX, pZback],
+  [pTvX, pTvZ],
+]) box(px, postH / 2, pz, postW, postH, postD, postMat, patioG);
+
+// side beams (along z) on each post pair
+box(pKitX, postH - beamH / 2, (pZback + pKitZ) / 2, beamW, beamH, pKitZ - pZback, postMat, patioG);
+box(pTvX, postH - beamH / 2, (pZback + pTvZ) / 2, beamW, beamH, pTvZ - pZback, postMat, patioG);
+
+// back cross beam (straight along x)
+box((pKitX + pTvX) / 2, postH - beamH / 2, pZback, pTvX - pKitX, beamH, beamW, postMat, patioG);
+
+// front cross beam: slanted from (pKitX, pKitZ) to (pTvX, pTvZ)
+{
+  const dxb = pTvX - pKitX,
+    dzb = pTvZ - pKitZ,
+    len = Math.hypot(dxb, dzb);
+  const cross = box(0, 0, 0, len, beamH, beamW, postMat, patioG);
+  cross.position.set((pKitX + pTvX) / 2, postH - beamH / 2, (pKitZ + pTvZ) / 2);
+  cross.rotation.y = Math.atan2(-dzb, dxb); // note the minus sign
+}
+
+// trapezoid roof panel (in its own group so it alone toggles)
+{
+  const cx = (pKitX + pTvX) / 2,
+    cz = (pZback + pTvZ + pKitZ) / 3;
+  const shp = new THREE.Shape();
+  shp.moveTo(pKitX - cx, -(pZback - cz));
+  shp.lineTo(pTvX - cx, -(pZback - cz));
+  shp.lineTo(pTvX - cx, -(pTvZ - cz));
+  shp.lineTo(pKitX - cx, -(pKitZ - cz));
+  shp.closePath();
+  const geo = new THREE.ExtrudeGeometry(shp, { depth: 0.25, bevelEnabled: false });
+  const roof = new THREE.Mesh(geo, patioMat);
+  roof.rotation.x = -Math.PI / 2;
+  roof.position.set(cx, postH, cz);
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  roofG.add(roof);
+}
+
+// button toggles the roof only; beams/posts stay
+let roofOn = true;
+function setRoof(v) {
+  roofOn = v;
+  roofG.visible = v;
+  $("#patio").textContent = "Patio roof: " + (v ? "on" : "off");
+  $("#patio").classList.toggle("on", v);
+}
+setRoof(true);
+$("#patio").onclick = () => setRoof(!roofOn);
+
+// 4' walkway
+box((walkX1 + walkX2) / 2, -0.16, (walkZ1 + walkZ2) / 2, walkX2 - walkX1, 0.34, walkZ2 - walkZ1, concrete, room, 10);
+box(walkX1 - 0.05, -0.10, (walkZ1 + walkZ2) / 2, 0.1, 0.12, walkZ2 - walkZ1, mat(0x9a9a95), room);
+box(walkX2 + 0.05, -0.10, (walkZ1 + walkZ2) / 2, 0.1, 0.12, walkZ2 - walkZ1, mat(0x9a9a95), room);
+
+// grass: C-shaped wrap around shed + walkway (no grass under any building)
+const M = 0.1;
+const GZ2 = slabZ1;                    // 25 : grass front edge (slab near edge) for the left arm
+const GZ2_TV = Z + T / 2 + 60.263;     // 49.828 : garage front face — TV-wall sliver runs this far
+box((gx1 + gx2) / 2, -0.23, (GZ1 + SHED_BACK + M) / 2, gx2 - gx1, 0.4, SHED_BACK + M - GZ1, grassMat, room, 8);
+box((gx1 + walkX1 - M) / 2, -0.23, (SHED_BACK + M + GZ2) / 2, walkX1 - M - gx1, 0.4, GZ2 - (SHED_BACK + M), grassMat, room, 8);
+box((shedX2 + M + gx2) / 2, -0.23, (SHED_BACK + M + GZ2_TV) / 2, gx2 - (shedX2 + M), 0.4, GZ2_TV - (SHED_BACK + M), grassMat, room, 8);
+
+// back wooden fence (6' solid)
+box(23.5, 3, 0, 47, 6, 0.2, fenceM, room, 6);
+box(23.5, 6.05, 0, 47, 0.1, 0.35, mat(0x6b4a2b, 0.9));
+for (let k = 0; k <= 6; k++) box(0 + k * 7.833, 3.2, 0.133, 0.4, 6.4, 0.4, mat(0x6b4a2b, 0.9));
+
+// side fences: 70' from the back fence (+z)
+const SIDE_LEN = 70;
+box(0, 3, SIDE_LEN / 2, 0.2, 6, SIDE_LEN, fenceM, room, 6);
+box(0, 6.05, SIDE_LEN / 2, 0.35, 0.1, SIDE_LEN, mat(0x6b4a2b, 0.9));
+for (let k = 0; k <= 9; k++) box(0, 3.2, 0.133 + k * (SIDE_LEN / 9), 0.4, 6.4, 0.4, mat(0x6b4a2b, 0.9));
+box(47, 3, SIDE_LEN / 2, 0.2, 6, SIDE_LEN, fenceM, room, 6);
+box(47, 6.05, SIDE_LEN / 2, 0.35, 0.1, SIDE_LEN, mat(0x6b4a2b, 0.9));
+for (let k = 0; k <= 9; k++) box(47, 3.2, 0.133 + k * (SIDE_LEN / 9), 0.4, 6.4, 0.4, mat(0x6b4a2b, 0.9));
+
+function tree(x, z, leaf, fruit, seed, shape = "round") {
+  const r = rnd(seed),
+    g = new THREE.Group(),
+    lm = mat(leaf, 0.9),
+    fm = mat(fruit, 0.5);
+  g.position.set(x, 0, z);
+  room.add(g);
+
+  if (shape === "pear") {
+    cyl(0, 4, 0, 0.4, 8, mat(0x6b4a2b, 0.95), "y", g);
+    cyl(0, 8.5, 0, 0.28, 5, mat(0x6b4a2b, 0.95), "y", g);
+    for (const [bx, by, bz, br, sx, sy, sz] of [
+      [0, 7.5, 0, 2.0, 0.85, 1.1, 0.85],
+      [0, 9.5, 0, 1.8, 0.8, 1.15, 0.8],
+      [0, 11.3, 0, 1.5, 0.7, 1.2, 0.7],
+      [0, 12.9, 0, 1.1, 0.6, 1.25, 0.6],
+    ]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(br, 18, 14), lm);
+      m.position.set(bx, by, bz);
+      m.scale.set(sx, sy, sz);
+      m.castShadow = true;
+      g.add(m);
+    }
+    for (let i = 0; i < 16; i++) {
+      const th = r() * 6.28;
+      const yy = 6.5 + r() * 4.5;
+      const canopyR = 2.0 - (yy - 7.0) * 0.28;
+      const rr = Math.max(0.5, canopyR * (0.75 + r() * 0.2));
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), fm);
+      f.scale.y = 1.35;
+      f.position.set(Math.cos(th) * rr, yy, Math.sin(th) * rr);
+      g.add(f);
+    }
+  } else if (shape === "mulberry") {
+    cyl(0, 2.2, 0, 0.5, 4.4, mat(0x6b4a2b, 0.95), "y", g);
+    for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7]]) {
+      const limb = cyl(ax * 1.3, 5.2, az * 1.3, 0.22, 3.2, mat(0x6b4a2b, 0.95), "y", g);
+      limb.rotation.z = -ax * 0.7;
+      limb.rotation.x = az * 0.7;
+    }
+    for (const [bx, by, bz, br, sx, sy, sz] of [
+      [0, 7.5, 0, 3.2, 1.35, 0.8, 1.35],
+      [2.8, 7.0, 0.4, 2.4, 1.3, 0.8, 1.3],
+      [-2.6, 7.2, -0.5, 2.5, 1.3, 0.8, 1.3],
+      [0.4, 7.0, 2.7, 2.3, 1.3, 0.8, 1.3],
+      [-0.5, 8.6, -0.4, 2.2, 1.1, 0.8, 1.1],
+    ]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(br, 18, 14), lm);
+      m.position.set(bx, by, bz);
+      m.scale.set(sx, sy, sz);
+      m.castShadow = true;
+      g.add(m);
+    }
+    for (let i = 0; i < 22; i++) {
+      const th = r() * 6.28;
+      const rr = 1.5 + r() * 2.4;
+      const yy = 5.0 + r() * 0.9;
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), fm);
+      f.position.set(Math.cos(th) * rr, yy, Math.sin(th) * rr);
+      g.add(f);
+    }
+  } else {
+    cyl(0, 3, 0, 0.45, 6, mat(0x6b4a2b, 0.95), "y", g);
+    for (const [bx, by, bz, br] of [
+      [0, 9.5, 0, 3.3],
+      [2.2, 8.2, 0.6, 2.6],
+      [-2.1, 8.4, -0.5, 2.7],
+      [0.4, 8, 2.3, 2.5],
+      [-0.3, 11.6, -0.4, 2.4],
+      [0.8, 8.2, -2.3, 2.5],
+    ]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(br, 18, 14), lm);
+      m.position.set(bx, by, bz);
+      m.castShadow = true;
+      g.add(m);
+      for (let i = 0; i < 7; i++) {
+        const th = r() * 6.28,
+          ph = 0.6 + r() * 1.9,
+          f = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), fm);
+        f.position.set(
+          bx + br * Math.sin(ph) * Math.cos(th),
+          by + br * Math.cos(ph),
+          bz + br * Math.sin(ph) * Math.sin(th),
+        );
+        g.add(f);
+      }
+    }
+  }
+}
+
+tree(25, 14.163, 0x6f9a3f, 0xb8c454, 3, "pear");
+tree(37, 8.163, 0x3d6b2f, 0x4a1f3a, 5, "mulberry");
+
+// controls (new frame)
+const k = () => (innerWidth < innerHeight ? 1.9 : 1);
+function view(p, t = [37, 1, 33.163]) {
+  const T3 = new THREE.Vector3(...t);
+  camera.position.copy(new THREE.Vector3(...p).sub(T3).multiplyScalar(k()).add(T3));
+  controls.target.copy(T3);
+  controls.update();
+}
+function setCut(v) {
+  cut = v;
+  wallG.scale.y = v ? 0.3 : 1;
+  $("#cut").textContent = "Walls: " + (v ? "cutaway" : "full");
+}
+setCut(true);
+view([7, 28, 82.163], [33, 1, 27.163]);
+$("#iso").onclick = () => view([7, 28, 82.163], [33, 1, 27.163]);
+$("#top").onclick = () => view([24, 88, 40.163], [24, 0, 24.163]);
+$("#front").onclick = () => view([37, 12, 86.163]);
+$("#tv").onclick = () => view([29, 9, 68.163], [44.5, 3.5, 43.463]);
+$("#bath").onclick = () => {
+  setCut(true);
+  view([36, 16, 39.163], [32.1, 1.5, 27.863]);
+};
+$("#shed").onclick = () => {
+  setCut(true);
+  view([7, 22, 36.163], [37, 1, 23.163]);
+};
+$("#cut").onclick = () => setCut(!cut);
+
+$("#ceil").onclick = () => {
+  ceil.visible = !ceil.visible;
+  $("#ceil").textContent = "Roof: " + (ceil.visible ? "on" : "off");
+};
+const ray = new THREE.Raycaster(),
+  mp = new THREE.Vector2();
+let down = null;
+function setRoll(v) {
+  rollTo = v ? 1 : 0;
+  $("#roll").textContent = "Shed door: " + (v ? "open" : "closed");
+  $("#roll").classList.toggle("on", v);
+}
+function setKitchen(v) {
+  kTo = v ? 1 : 0;
+  $("#kitchen").classList.toggle("on", v);
+}
+function setBathIn(v) {
+  bInTo = v ? 1 : 0;
+  $("#bathIn").classList.toggle("on", v);
+}
+function setBathOut(v) {
+  bOutTo = v ? 1 : 0;
+  $("#bathOut").classList.toggle("on", v);
+}
+$("#kitchen").onclick = () => setKitchen(!kTo);
+$("#bathIn").onclick = () => setBathIn(!bInTo);
+$("#bathOut").onclick = () => setBathOut(!bOutTo);
+$("#roll").onclick = () => setRoll(!rollTo);
+const cv = renderer.domElement;
+cv.addEventListener("pointerdown", (e) => {
+  down = [e.clientX, e.clientY];
+});
+cv.addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  mp.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mp, camera);
+  if (ray.intersectObjects(rollG.children, false).length) setRoll(!rollTo);
+  else if (ray.intersectObjects(kitchenG.children, false).length) setKitchen(!kTo);
+  else if (ray.intersectObjects(bathInG.children, false).length) setBathIn(!bInTo);
+  else if (ray.intersectObjects(bathOutG.children, false).length) setBathOut(!bOutTo);
+});
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+(function a2() {
+  requestAnimationFrame(a2);
+  rollT += (rollTo - rollT) * 0.1;
+  rollG.scale.y = 1 - 0.95 * rollT;
+  kT += (kTo - kT) * 0.1;
+  kitchenG.rotation.y = kT * 1.65;
+  bInT += (bInTo - bInT) * 0.1;
+  bathInG.rotation.y = bInT * -1.55;
+  bOutT += (bOutTo - bOutT) * 0.1;
+  bathOutG.rotation.y = bOutT * 1.55;
+  controls.update();
+  renderer.render(scene, camera);
+})();
+
+</script>
+</body></html>
