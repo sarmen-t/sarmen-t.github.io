@@ -173,12 +173,12 @@
         scene.add(p);
       }
       const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-      sun.position.set(29, 18, 52.163);
-      sun.target.position.set(24, 0, 32);
+      sun.position.set(34, 40, 107);
+      sun.target.position.set(24.5, 0, 67);
       scene.add(sun.target);
       sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
-      Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, far: 120 });
+      sun.shadow.mapSize.set(MAX_DPR > 1.5 ? 4096 : 2048, MAX_DPR > 1.5 ? 4096 : 2048);
+      Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, far: 220 });
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.bias = -0.0005;
       scene.add(sun);
@@ -414,7 +414,7 @@
       const HALF_W = 8 * FT + 8 * IN, // 17′4″ interior
         HALF_D = 9.5 * FT, // 19′ interior
         CEIL_H = 8 * FT + 2 * IN,
-        WALL_T = 0.33;
+        WALL_T = 5 * IN; // 5″ walls (2×4 + drywall + sheathing + stucco)
       const wallG = new THREE.Group();
       room.add(wallG);
       let cut = false;
@@ -534,14 +534,14 @@
       }
       // floors + walls
       box(37, -0.18, 40.163, 2 * HALF_W, 0.36, 2 * HALF_D, concrete, room, 10);
-      box(28.165, CEIL_H / 2, 34.08, WALL_T, CEIL_H, 7.5, wall, wallG, 3);
-      box(28.165, CEIL_H / 2, 45.288, WALL_T, CEIL_H, 8.75, wall, wallG, 3);
-      box(28.165, 7.4835, 39.3715, WALL_T, 1.367, 3.083, wall, wallG, 3);
-      box(27.99, CEIL_H / 2, 34.08, 0.02, CEIL_H, 7.5, stucco, wallG, 1);
-      box(27.99, CEIL_H / 2, 45.288, 0.02, CEIL_H, 8.75, stucco, wallG, 1);
-      box(27.99, 7.4835, 39.3715, 0.02, 1.367, 3.083, stucco, wallG, 1);
-      box(45.832, CEIL_H / 2, 39.9985, WALL_T, CEIL_H, 2 * HALF_D + WALL_T, wall, wallG, 3);
-      box(46.007, CEIL_H / 2, 39.9985, 0.02, CEIL_H, 2 * HALF_D + WALL_T, stucco, wallG, 1);
+      box(28.125, CEIL_H / 2, 34.08, WALL_T, CEIL_H, 7.5, wall, wallG, 3);
+      box(28.125, CEIL_H / 2, 45.288, WALL_T, CEIL_H, 8.75, wall, wallG, 3);
+      box(28.125, 7.4835, 39.3715, WALL_T, 1.367, 3.083, wall, wallG, 3);
+      box(27.9067, CEIL_H / 2, 34.08, 0.02, CEIL_H, 7.5, stucco, wallG, 1);
+      box(27.9067, CEIL_H / 2, 45.288, 0.02, CEIL_H, 8.75, stucco, wallG, 1);
+      box(27.9067, 7.4835, 39.3715, 0.02, 1.367, 3.083, stucco, wallG, 1);
+      box(45.875, CEIL_H / 2, 39.9985, WALL_T, CEIL_H, 2 * HALF_D + WALL_T, wall, wallG, 3);
+      box(46.0933, CEIL_H / 2, 39.9985, 0.02, CEIL_H, 2 * HALF_D + WALL_T, stucco, wallG, 1);
       const bz = 30.3285;
       box(30.55, CEIL_H / 2, bz, 5.1, CEIL_H, WALL_T, wall, wallG, 3);
       box(40.8835, CEIL_H / 2, bz, 10.233, CEIL_H, WALL_T, wall, wallG, 3);
@@ -551,7 +551,7 @@
       // attached extension: the garage walls continue back. Bathroom (8'4" x 5', flush with left wall) + shed.
       const ZF = 30.33,
         ZRi = 15.33,
-        ZRo = 15.0,
+        ZRo = ZRi - WALL_T,
         rt = (z) => CEIL_H + (z - ZF) * IN; // roof rises 1:12
       function wallpoly(x0, pts, g, m, th = WALL_T) {
         const sh = new THREE.Shape();
@@ -576,17 +576,17 @@
       box(37, -0.18, 22.83, 2 * HALF_W, 0.36, ZF - ZRi, concrete, room, 10);
       box(32.05, -0.06, 28.0, 7.434, 0.16, 5.333, tile, room, 2);
       seg(45.667, ZF, ZRo);
-      box(37, rt(ZRi) / 2, 15.165, 2 * HALF_W + 2 * WALL_T, rt(ZRi), WALL_T, wall, wallG, 3);
-      box(37, rt(ZRi) / 2, 14.99, 2 * HALF_W + 2 * WALL_T, rt(ZRi), 0.02, stucco, wallG, 1);
-      seg(28, ZF, 28.43);
-      seg(28, 28.43, 25.763, 6.8);
-      seg(28, 25.763, 23.763);
-      seg(28, 23.763, 17.763, 6.5);
-      seg(28, 17.763, ZRo);
+      box(37, rt(ZRi) / 2, 15.1217, 2 * HALF_W + 2 * WALL_T, rt(ZRi), WALL_T, wall, wallG, 3);
+      box(37, rt(ZRi) / 2, 14.9033, 2 * HALF_W + 2 * WALL_T, rt(ZRi), 0.02, stucco, wallG, 1);
+      seg(27.9167, ZF, 28.43);
+      seg(27.9167, 28.43, 25.763, 6.8);
+      seg(27.9167, 25.763, 23.763);
+      seg(27.9167, 23.763, 17.763, 6.5);
+      seg(27.9167, 17.763, ZRo);
       seg(35.767, ZF, 25.0, 0, 0);
       box(32.2155, 3.87, 25.165, 7.764, 7.737, WALL_T, wall, wallG, 3);
-      for (const z of [28.43, 25.763]) box(28.167, 3.4, z, WALL_T + 0.08, 6.8, 0.1, trim, wallG);
-      box(28.167, 6.8, 27.0965, WALL_T + 0.08, 0.1, 2.767, trim, wallG);
+      for (const z of [28.43, 25.763]) box(28.125, 3.4, z, WALL_T + 0.08, 6.8, 0.1, trim, wallG);
+      box(28.125, 6.8, 27.0965, WALL_T + 0.08, 0.1, 2.767, trim, wallG);
       function doorLeaf(hx, hz, w, alongX) {
         const g = new THREE.Group();
         g.position.set(hx, 0, hz);
@@ -690,8 +690,8 @@
       for (const s of [28.8, 45.2]) cyl(s, 7.167, 43.163, 0.06, 13, steel, "z");
       // entry door on left wall
       const brass = mat(0xc9a64a, 0.3, 0.8);
-      for (const z of [37.83, 40.913]) box(28.165, 3.4, z, WALL_T + 0.08, 6.8, 0.1, trim, wallG);
-      box(28.165, 6.8, 39.3715, WALL_T + 0.08, 0.1, 3.283, trim, wallG);
+      for (const z of [37.83, 40.913]) box(28.125, 3.4, z, WALL_T + 0.08, 6.8, 0.1, trim, wallG);
+      box(28.125, 6.8, 39.3715, WALL_T + 0.08, 0.1, 3.283, trim, wallG);
       const kitchenG = new THREE.Group();
       kitchenG.position.set(28.22, 0, 37.83);
       room.add(kitchenG);
@@ -891,7 +891,9 @@
 
       // ---- site: ground, L-shaped grass, 6' solid wood fence on the back line + 70' side fences,
       // two tall fruit trees, large slab left of the garage, front slab, 4' walkway ----
-      box(25, -0.55, 25.163, 160, 0.2, 160, mat(0xd9d6cc, 0.98));
+      const site = new THREE.Group();
+      scene.add(site);
+      box(24.5, -0.55, 67.5, 400, 0.2, 400, mat(0xd9d6cc, 0.98), site);
 
       const grassMat = mat(0xffffff, 0.95, 0, {
         map: tex(256, 256, (q, w, h, r) => {
@@ -906,10 +908,6 @@
 
       // Geometry reference (new frame: rear-left fence corner = 0,0)
       const GZ1 = 0, // rear fence line
-        gx1 = 0,
-        gx2 = 47, // full property width
-        shedX2 = 45.667, // shed footprint x-range
-        SHED_BACK = ZRi, // 15.33
         walkX1 = 24,
         walkX2 = 28, // 4' walkway, outside the shed's left wall
         walkZ1 = ZRo, // 15.0
@@ -918,9 +916,9 @@
       // large slab left of the garage: within 3' of the left fence (x=3) to the garage wall (x=28),
       // 25' to 70' from the rear fence
       const slabX1 = 3,
-        slabX2 = 28,
+        slabX2 = 28.333 - WALL_T, // meets the kitchen-side wall's outer face
         slabZ1 = GZ1 + 25, // 25
-        slabZ2 = GZ1 + 70; // 70
+        slabZ2 = GZ1 + 72.246; // ends 2′ short of the house back wall once the block is shifted
       box(
         (slabX1 + slabX2) / 2,
         -0.18,
@@ -934,24 +932,6 @@
       );
       for (const z of [30, 40, 50, 60]) box((slabX1 + slabX2) / 2, 0.01, z, slabX2 - slabX1, 0.02, 0.05, mat(0x6b6a66));
 
-      // front slab: 1' from the right fence (x=46) to the large slab (x=28)
-      const frontX1 = 28,
-        frontX2 = 46,
-        frontZ1 = HALF_D + WALL_T / 2 + 40.163, // 49.828
-        frontZ2 = slabZ2; // 70
-      box(
-        (frontX1 + frontX2) / 2,
-        -0.18,
-        (frontZ1 + frontZ2) / 2,
-        frontX2 - frontX1,
-        0.36,
-        frontZ2 - frontZ1,
-        yardConcrete,
-        room,
-        10,
-      );
-      for (const x of [34, 40]) box(x, 0.01, (frontZ1 + frontZ2) / 2, 0.05, 0.02, frontZ2 - frontZ1, mat(0x6b6a66));
-
       // ---- patio cover over the garage-door apron ----
       const patioG = new THREE.Group(); // posts + beams (always visible)
       room.add(patioG);
@@ -960,7 +940,7 @@
 
       const pKitX = 28.3,
         pTvX = 45.7;
-      const pZback = frontZ1 + 0.2;
+      const pZback = HALF_D + WALL_T / 2 + 40.163 + 0.2; // 0.2 ft past the garage front, as before
       const dKit = 11,
         dTv = 20;
       const pKitZ = pZback + dKit;
@@ -1045,66 +1025,130 @@
       box(walkX1 - 0.05, -0.1, (walkZ1 + walkZ2) / 2, 0.1, 0.12, walkZ2 - walkZ1, mat(0x9a9a95), room);
       box(walkX2 + 0.05, -0.1, (walkZ1 + walkZ2) / 2, 0.1, 0.12, walkZ2 - walkZ1, mat(0x9a9a95), room);
 
-      // grass: C-shaped wrap around shed + walkway (no grass under any building)
-      const GRASS_GAP = 0.1;
-      const GZ2 = slabZ1; // 25 : grass front edge (slab near edge) for the left arm
-      const GZ2_TV = HALF_D + WALL_T / 2 + 60.263; // 49.828 : garage front face — TV-wall sliver runs this far
-      box(
-        (gx1 + gx2) / 2,
-        -0.23,
-        (GZ1 + SHED_BACK + GRASS_GAP) / 2,
-        gx2 - gx1,
-        0.4,
-        SHED_BACK + GRASS_GAP - GZ1,
-        grassMat,
-        room,
-        8,
-      );
-      box(
-        (gx1 + walkX1 - GRASS_GAP) / 2,
-        -0.23,
-        (SHED_BACK + GRASS_GAP + GZ2) / 2,
-        walkX1 - GRASS_GAP - gx1,
-        0.4,
-        GZ2 - (SHED_BACK + GRASS_GAP),
-        grassMat,
-        room,
-        8,
-      );
-      box(
-        (shedX2 + GRASS_GAP + gx2) / 2,
-        -0.23,
-        (SHED_BACK + GRASS_GAP + GZ2_TV) / 2,
-        gx2 - (shedX2 + GRASS_GAP),
-        0.4,
-        GZ2_TV - (SHED_BACK + GRASS_GAP),
-        grassMat,
-        room,
-        8,
-      );
-
-      // 6′ solid wood fence runs: back (along x) and two 70′ sides (along z)
+      // ---- lot: 49′ × 135′. Lot x is measured from the rear-left fence corner as seen from the street side,
+      // so model x = LOT_W − lotX (the garage's TV wall sits against the high-x fence).
+      const LOT_W = 49 * FT,
+        LOT_D = 135 * FT,
+        mx = (lotX) => LOT_W - lotX,
+        SHIFT = { x: 29.5 - (28.333 - WALL_T), z: -1.746 }, // moves the garage/shed block to its measured spot
+        LIFT = 0.1; // garage block sits 1.2″ high so the slab's dip stays above the grass
       const fenceWood = mat(0x6b4a2b, 0.9);
-      const SIDE_LEN = 70 * FT;
-      function fenceRun(x, z, len, alongX, posts) {
+      function fenceRun(x, z, len, alongX, posts, g = site) {
         const c = alongX ? [x + len / 2, z] : [x, z + len / 2];
-        box(c[0], 3, c[1], alongX ? len : 0.2, 6, alongX ? 0.2 : len, fenceM, room, 6);
-        box(c[0], 6.05, c[1], alongX ? len : 0.35, 0.1, alongX ? 0.35 : len, fenceWood);
+        box(c[0], 3, c[1], alongX ? len : 0.2, 6, alongX ? 0.2 : len, fenceM, g, 6);
+        box(c[0], 6.05, c[1], alongX ? len : 0.35, 0.1, alongX ? 0.35 : len, fenceWood, g);
         for (let i = 0; i <= posts; i++) {
           const s = i * (len / posts);
-          box(alongX ? x + s : x, 3.2, alongX ? z + 0.133 : z + 0.133 + s, 0.4, 6.4, 0.4, fenceWood);
+          box(alongX ? x + s : x, 3.2, alongX ? z + 0.133 : z + 0.133 + s, 0.4, 6.4, 0.4, fenceWood, g);
         }
       }
-      fenceRun(0, 0, 47, true, 6);
-      fenceRun(0, 0, SIDE_LEN, false, 9);
-      fenceRun(47, 0, SIDE_LEN, false, 9);
+      fenceRun(0, 0, LOT_W, true, 7);
+      fenceRun(0, 0, LOT_D, false, 18);
+      fenceRun(LOT_W, 0, LOT_D, false, 18);
+      box(LOT_W / 2, -0.23, LOT_D / 2, LOT_W, 0.4, LOT_D, grassMat, site, 8);
+
+      // house (hugs the right fence): back wall steps 5′ at 33.75′, front wall has an 18′ × 6′ notch
+      const houseShape = new THREE.Shape(
+        [
+          [46, 72.5],
+          [33.75, 72.5],
+          [33.75, 77.5],
+          [10.167, 77.5],
+          [10.167, 103.5],
+          [28, 103.5],
+          [28, 109.5],
+          [46, 109.5],
+        ].map(([lx, z]) => new THREE.Vector2(mx(lx), z)),
+      );
+      const HOUSE_H = 11 * FT;
+      function houseBlock(y0, h, material) {
+        const m = new THREE.Mesh(new THREE.ExtrudeGeometry(houseShape, { depth: h, bevelEnabled: false }), material);
+        m.rotation.x = Math.PI / 2; // shape y becomes world z, extrusion runs up from y0
+        m.position.y = y0 + h;
+        m.castShadow = m.receiveShadow = true;
+        site.add(m);
+      }
+      houseBlock(0, HOUSE_H, mat(0xe8e1d2, 0.95));
+      houseBlock(HOUSE_H, 0.4, mat(0x6d6a66, 0.9));
+
+      // cambered slab in front of the garage: door plane (z 47.334) to the recessed kitchen-door wall (z 77.5);
+      // 1.19° down for 3′, then 1.19° up the rest
+      const GRADE = Math.tan((1.19 * Math.PI) / 180), // standard grade, both slopes
+        camberZ0 = 47.334,
+        camberZ1 = 77.5,
+        dip = 3 * GRADE,
+        slabEnd = LIFT - dip + (camberZ1 - camberZ0 - 3) * GRADE; // height at the house wall
+      const kitchenWallX = 29.5; // outer face of the garage's kitchen-side wall (lot x 19.5)
+      const camberShape = new THREE.Shape();
+      camberShape.moveTo(camberZ0, LIFT);
+      camberShape.lineTo(camberZ0 + 3, LIFT - dip);
+      camberShape.lineTo(camberZ1, slabEnd);
+      camberShape.lineTo(camberZ1, -0.6);
+      camberShape.lineTo(camberZ0, -0.6);
+      const camberTex = concreteMap.clone();
+      camberTex.repeat.set(0.1, 0.1);
+      camberTex.needsUpdate = true;
+      const camber = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(camberShape, { depth: LOT_W - kitchenWallX, bevelEnabled: false }),
+        mat(0xffffff, 0.95, 0, { map: camberTex }),
+      );
+      camber.rotation.y = -Math.PI / 2; // shape x becomes world z; extrudes toward −x from the fence
+      camber.position.x = LOT_W;
+      camber.castShadow = camber.receiveShadow = true;
+      site.add(camber);
+      // the slab wraps up the left side of the house, through the gate, to the end of the lot
+      const gateX1 = mx(10.167),
+        gateZ = 77.5 + 4 * FT + 10 * IN; // wooden gate 4′10″ in from the house's back corner
+      box(
+        (gateX1 + LOT_W) / 2,
+        (slabEnd - 0.6) / 2,
+        (camberZ1 + LOT_D) / 2,
+        LOT_W - gateX1,
+        slabEnd + 0.6,
+        LOT_D - camberZ1,
+        yardConcrete,
+        site,
+        10,
+      );
+      box((gateX1 + LOT_W) / 2, 3 + slabEnd, gateZ, LOT_W - gateX1, 6, 0.2, fenceM, site, 6);
+      box((gateX1 + LOT_W) / 2, 6.05 + slabEnd, gateZ, LOT_W - gateX1, 0.1, 0.35, fenceWood, site);
+
+      // stoop at the recessed back wall: starts at the 5′ jog (lot x 33.75), runs 14′2″ along the wall, 4′6″ deep,
+      // 1′2″ above the slab at the wall. Two 7″ risers step down at its left end onto the slab.
+      const stoopTop = slabEnd + 14 * IN,
+        stoopX0 = mx(33.75),
+        stoopX1 = stoopX0 + 14 * FT + 2 * IN,
+        stoopD = 4.5 * FT;
+      box(
+        (stoopX0 + stoopX1) / 2,
+        (stoopTop - 0.6) / 2,
+        77.5 - stoopD / 2,
+        stoopX1 - stoopX0,
+        stoopTop + 0.6,
+        stoopD,
+        yardConcrete,
+        site,
+        10,
+      );
+      box(
+        stoopX1 + 0.5,
+        (stoopTop - 7 * IN + 0.2) / 2,
+        77.5 - 1.5,
+        1,
+        stoopTop - 7 * IN - 0.2,
+        3,
+        yardConcrete,
+        site,
+        10,
+      );
+      box(mx(22.083), stoopTop + 3.335, 77.47, 32 * IN, 6.67, 0.06, doorWood, site, 3); // 32″ kitchen door, lifted onto the stoop
 
       function tree(x, z, leafColor, fruit, seed, shape = "round") {
         const r = rnd(seed),
           g = new THREE.Group(),
           lm = mat(leafColor, 0.9),
           fm = mat(fruit, 0.5);
-        g.position.set(x, 0, z);
+        g.position.set(x, -LIFT - 0.05, z);
         room.add(g);
 
         if (shape === "pear") {
@@ -1246,12 +1290,17 @@
           root.add(mesh);
         }
       }
+      // concrete footing band under the walls so the raised block doesn't hover over the grass
+      box(37, -0.32, (ZRo + 49.663) / 2, 2 * HALF_W + 2 * WALL_T, 0.6, 49.663 - ZRo, yardConcrete, room, 10);
+      room.position.set(SHIFT.x, LIFT, SHIFT.z);
+      scene.children.filter((o) => o.isPointLight).forEach((p) => p.position.add(room.position));
+      mergeStatic(site);
       mergeStatic(room, [wallG, ceil, roofG, rollG, kitchenG, bathInG, bathOutG]);
       mergeStatic(wallG);
       mergeStatic(ceil);
       mergeStatic(roofG);
       setCut(true);
-      view([7, 28, 82.163], [33, 1, 27.163]);
+      view([-10, 42, 128], [34, 1, 58]);
       $("#cut").onclick = () => setCut(!cut);
 
       $("#ceil").onclick = () => {
