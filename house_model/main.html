@@ -25,31 +25,60 @@
         display: block;
         touch-action: none;
       }
-      #panel {
+      #controls {
+        position: absolute;
+        left: 12px;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: flex-start;
+        max-height: calc(100% - 24px);
+        overflow-y: auto;
+      }
+      .grp {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6px;
+        width: 200px;
+        max-width: 100%;
+        padding: 6px 8px 8px;
+        border-radius: 12px;
+        background: #ffffffb8;
+        box-shadow: 0 2px 12px #0002;
+      }
+      .grp > span {
+        grid-column: 1 / -1;
+        text-align: center;
+        font:
+          700 10.5px system-ui,
+          sans-serif;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #5d6670;
+      }
+      .grp button {
+        padding: 7px 6px;
+        font-size: 12px;
+        line-height: 1.2;
+      }
+      #measure {
+        position: absolute;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        right: 12px;
+      }
+      #notice {
         position: absolute;
         left: 12px;
         top: calc(12px + env(safe-area-inset-top, 0px));
         max-width: min(320px, calc(100% - 24px));
-        box-sizing: border-box;
-        background: rgba(255, 255, 255, 0.94);
+        background: #fffffff0;
         padding: 10px 12px;
         border-radius: 10px;
         box-shadow: 0 2px 14px #0002;
-        font-size: 12.5px;
-        line-height: 1.4;
-      }
-      #panel .muted {
-        color: #5d6670;
-      }
-      #controls {
-        position: absolute;
-        left: 12px;
-        right: 12px;
-        bottom: calc(50px + env(safe-area-inset-bottom, 0px));
-        display: flex;
-        gap: 6px;
-        flex-wrap: wrap;
-        justify-content: center;
+        font:
+          12.5px/1.4 system-ui,
+          sans-serif;
       }
       button {
         border: 0;
@@ -100,18 +129,28 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
-    <div id="panel">
-      <strong>Garage — proposed layout</strong><br /><span class="muted"
-        >17′4″ × 19′ interior, 8′2″ ceiling · 7′5″ × 5′ bathroom + 17′4″ × 15′ shed at the back</span
-      ><br />Drag to orbit, pinch or scroll to zoom. Tap any door in the scene to open it, or use the door buttons.
-      “Walls” cuts away the back walls.
-    </div>
+    <button id="measure">Measure: off</button>
     <div id="controls">
-      <button id="cut">Walls: full</button><button id="roll">Shed door: closed</button
-      ><button id="kitchen">kitchen side door</button><button id="bathIn">bathroom interior door</button
-      ><button id="patio">Patio roof: off</button><button id="bathOut">bathroom exterior door</button
-      ><button id="ceil">Roof: off</button><button id="measure">Measure: off</button
-      ><button id="gate">Gate: closed</button><button id="houseRoof">House roof: off</button>
+      <div class="grp">
+        <span>Doors</span>
+        <button id="garage">Garage door: closed</button>
+        <button id="roll">Shed door: closed</button>
+        <button id="kitchen">kitchen side door</button>
+        <button id="bathIn">bathroom interior door</button>
+        <button id="bathOut">bathroom exterior door</button>
+        <button id="gate">Gate: closed</button>
+      </div>
+      <div class="grp">
+        <span>Walls</span>
+        <button id="cut">Garage walls: full</button>
+        <button id="houseCut">House walls: full</button>
+      </div>
+      <div class="grp">
+        <span>Roofs</span>
+        <button id="ceil">Garage roof: off</button>
+        <button id="houseRoof">House roof: off</button>
+        <button id="patio">Patio roof: off</button>
+      </div>
     </div>
     <div id="hint">Concept only — sizes, roof pitch and door positions are estimates.</div>
     <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" />
@@ -133,12 +172,22 @@
         IN = 1 / 12; // scene units are feet
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       const MAX_DPR = matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+      function notice(html) {
+        let n = $("#notice");
+        if (!n) {
+          n = document.createElement("div");
+          n.id = "notice";
+          document.body.appendChild(n);
+        }
+        n.innerHTML = html;
+      }
       let renderer;
       try {
         renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, alpha: true });
       } catch (err) {
-        $("#panel").innerHTML =
-          "<strong>3D view unavailable</strong><br>This browser couldn’t start WebGL. Try another browser or turn on hardware acceleration.";
+        notice(
+          "<strong>3D view unavailable</strong><br>This browser couldn’t start WebGL. Try another browser or turn on hardware acceleration.",
+        );
         throw err;
       }
       renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_DPR));
@@ -670,22 +719,63 @@
         p.position.set(32.5, 7, 27.863);
         scene.add(p);
       }
-      // garage door (closed, shown see-through) + tracks
-      const doorM = new THREE.MeshStandardMaterial({
-          color: 0xeeeeea,
-          transparent: true,
-          opacity: 0.2,
-          depthWrite: false,
-          roughness: 0.6,
-        }),
-        rib = mat(0xb9bcb9);
-      box(37, 3.5, 49.763, 16, 7, 0.18, doorM).castShadow = false;
-      for (const zf of [49.673, 49.853]) {
-        for (const y of [1.75, 3.5, 5.25]) box(37, y, zf, 16, 0.07, 0.04, rib).castShadow = false;
-        for (const x of [33, 37, 41]) box(x, 3.5, zf, 0.07, 7, 0.04, rib).castShadow = false;
-        for (const x of [31, 35, 39, 43])
-          box(x, 5.9, zf + (zf > 49.763 ? 0.02 : -0.02), 3.6, 0.9, 0.04, glass).castShadow = false;
+      // garage front wall (5″, outer face flush with the floor edge at z 49.663) with a 16′ × 7′ opening
+      {
+        const fz = 49.663 - WALL_T / 2;
+        for (const [x, w] of [
+          [28.4583, 1.0833],
+          [45.5417, 1.0833],
+        ]) {
+          box(x, CEIL_H / 2, fz, w, CEIL_H, WALL_T, wall, wallG, 3);
+          box(x, CEIL_H / 2, 49.673, w, CEIL_H, 0.02, stucco, wallG, 1);
+        }
+        box(37, 7 + (CEIL_H - 7) / 2, fz, 16, CEIL_H - 7, WALL_T, wall, wallG, 3);
+        box(37, 7 + (CEIL_H - 7) / 2, 49.673, 16, CEIL_H - 7, 0.02, stucco, wallG, 1);
       }
+      // GARAGE DOOR: opaque 4-panel sectional door, inset 7″ from the front wall (plane z 49.08 here = 47.334 on the lot).
+      // It rises up the vertical tracks, curves over, and rides the horizontal tracks under the ceiling.
+      const GD = { z0: 49.08, R: 0.9, h: 1.75 };
+      GD.Hv = 7.167 - GD.R; // vertical track length
+      GD.arc = (Math.PI * GD.R) / 2;
+      GD.Smax = GD.Hv + GD.arc - GD.h / 2; // travel that puts the bottom panel at the start of the horizontal run
+      const garageDoorG = new THREE.Group();
+      room.add(garageDoorG);
+      {
+        const panelM = mat(0xf1efe9, 0.6),
+          raisedM = mat(0xe3e0d8, 0.7),
+          winM = mat(0x25313b, 0.25, 0.4); // opaque dark windows
+        for (let i = 0; i < 4; i++) {
+          const p = new THREE.Group();
+          box(0, 0, 0, 16, GD.h - 0.03, 0.18, panelM, p, 0);
+          for (const x of [-6, -2, 2, 6])
+            (i === 3
+              ? box(x, 0, 0.1, 3.2, 0.7, 0.04, winM, p)
+              : box(x, 0, 0.1, 3.6, 1.2, 0.03, raisedM, p)
+            ).castShadow = false;
+          garageDoorG.add(p);
+        }
+      }
+      function poseGarageDoor(group, t) {
+        group.children.forEach((p, i) => {
+          const s = (i + 0.5) * GD.h + t * GD.Smax;
+          let y = s,
+            z = GD.z0,
+            a = 0;
+          if (s > GD.Hv && s <= GD.Hv + GD.arc) {
+            a = (s - GD.Hv) / GD.R;
+            z = GD.z0 - GD.R + GD.R * Math.cos(a);
+            y = GD.Hv + GD.R * Math.sin(a);
+          } else if (s > GD.Hv + GD.arc) {
+            a = Math.PI / 2;
+            z = GD.z0 - GD.R - (s - GD.Hv - GD.arc);
+            y = GD.Hv + GD.R;
+          }
+          p.position.set(37, y, z);
+          p.rotation.x = -a;
+        });
+      }
+      poseGarageDoor(garageDoorG, 0);
+      for (const x of [28.8, 45.2]) cyl(x, GD.Hv / 2, GD.z0, 0.05, GD.Hv, steel, "y");
       for (const s of [28.8, 45.2]) cyl(s, 7.167, 43.163, 0.06, 13, steel, "z");
       // entry door on left wall
       const brass = mat(0xc9a64a, 0.3, 0.8);
@@ -832,9 +922,9 @@
       cyl(vx, 3.2, 30.263, 0.05, 0.55, steel, "y");
       cyl(vx, 3.42, 29.863, 0.04, 0.8, steel, "z");
       cyl(vx, 3.2, 29.493, 0.035, 0.45, steel, "y");
-      for (const q of [-0.5, 0.5]) shaker(25.667, 1.4, vx + q, 0.9, 2.4, 0.2, "z", -1);
-      pull(25.667, 2.3, vx - 0.1, 0.4, true, "z", -1);
-      pull(25.667, 2.3, vx + 0.1, 0.4, true, "z", -1);
+      for (const q of [-0.5, 0.5]) shaker(28.83, 1.4, vx + q, 0.9, 2.4, 0.2, "z", -1);
+      pull(28.83, 2.3, vx - 0.1, 0.4, true, "z", -1);
+      pull(28.83, 2.3, vx + 0.1, 0.4, true, "z", -1);
       box(vx, 5, 30.303, 1.8, 2.4, 0.04, mat(0xdfe9ee, 0.05, 1), wallG);
       // ---- shed: shelving + work tables ----
       const shelfM = mat(0x7f868c, 0.5, 0.7, { map: brushed }),
@@ -910,13 +1000,13 @@
         walkX1 = 24,
         walkX2 = 28, // 4' walkway, outside the shed's left wall
         walkZ1 = ZRo, // 15.0
-        walkZ2 = 25; // stop at the start of the large slab
+        walkZ2 = 27.746; // stop at the start of the large slab
 
       // large slab left of the garage: within 3' of the left fence (x=3) to the garage wall (x=28),
       // 25' to 70' from the rear fence
       const slabX1 = 3,
         slabX2 = 28.333 - WALL_T, // meets the kitchen-side wall's outer face
-        slabZ1 = GZ1 + 25, // 25
+        slabZ1 = GZ1 + 27.746, // starts 26′ from the back fence once the block is shifted
         slabZ2 = GZ1 + 72.246; // ends 2′ short of the house back wall once the block is shifted
       box(
         (slabX1 + slabX2) / 2,
@@ -1067,6 +1157,7 @@
         m.position.y = y0 + h;
         m.castShadow = m.receiveShadow = true;
         site.add(m);
+        return m;
       }
       // Hollow shell: 5″ exterior walls around an empty interior (the floor slab is added with the stoop, below).
       // houseInner is the interior outline — the empty floor plan that rooms will be drawn into later.
@@ -1095,7 +1186,7 @@
         houseInner = insetPoly(houseOutline, WALL_T);
       const houseWalls = new THREE.Shape(houseOutline);
       houseWalls.holes.push(new THREE.Path(houseInner));
-      houseBlock(
+      const houseWallsFull = houseBlock(
         -0.6,
         HOUSE_H + 0.6,
         new THREE.MeshStandardMaterial({ color: 0xe8e1d2, roughness: 0.95, side: THREE.DoubleSide }),
@@ -1103,9 +1194,9 @@
       );
       const houseRoofG = new THREE.Group(); // the house roof, removable with the "House roof" button
       site.add(houseRoofG);
-      houseRoofG.visible = false; // <- add this
+      houseRoofG.visible = false; // default off; the "House roof" button toggles it
 
-      // 5:12 hip roof with 18″ eaves. The L-shaped footprint is three overlapping rectangles; each gets a hip and the
+      // 5:12 hip roof with 6″ eaves. The L-shaped footprint is three overlapping rectangles; each gets a hip and the
       // depth buffer keeps the higher surface, which forms the valleys where the wings cross.
       const PITCH = 5 / 12,
         EAVE = 0.5 * FT;
@@ -1267,6 +1358,9 @@
       // house floor slab at the kitchen door's threshold height (empty interior for now)
       const HOUSE_FLOOR_Y = stoopTop + HOUSE_LIFT;
       houseBlock(-0.6, HOUSE_FLOOR_Y + 0.6, mat(0xd7d2c8, 0.9), new THREE.Shape(houseInner));
+      // cutaway version of the house walls (2.5′ above the floor), swapped in by the "House walls" button
+      const houseWallsCut = houseBlock(-0.6, HOUSE_FLOOR_Y + 2.5 + 0.6, houseWallsFull.material, houseWalls);
+      houseWallsCut.visible = false;
 
       // Sloped patio roofs on 4×4 posts. Each starts under the house eave and falls to 8′9″ above the slab at its outer edge.
       function patioRoof(xc, w, zWall, dir, depth, yIn, posts) {
@@ -1294,11 +1388,12 @@
         [mx(19.5 + 0.15 + 10 * FT + 5 * IN), 73.15, stoopTop],
       ]);
       // HOUSE FRONT DOOR SLAB: one 7″ step above the front slab, from the notch wall out to the patio's edge (11′ × 7′4″)
-      const FRONT_D = 7 * FT + 4 * IN,
+      const FRONT_D = 7 * FT + 4 * IN, // patio roof depth
+        SLAB_D = 6 * FT, // door slab depth
         landingTop = slabEnd + 7 * IN;
-      box(mx(22.5), (landingTop - 0.6) / 2, 103.5 + FRONT_D / 2, 11, landingTop + 0.6, FRONT_D, yardConcrete, site, 10);
+      box(mx(22.5), (landingTop - 0.6) / 2, 103.5 + SLAB_D / 2, 11, landingTop + 0.6, SLAB_D, yardConcrete, site, 10);
       // HOUSE FRONT PATIO: covers the front notch, 11′ wide and 7′4″ out from the notch wall, one post at the outer corner
-      patioRoof(mx(22.5), 11, 103.5, 1, FRONT_D, 10.6 + HOUSE_LIFT, [[mx(17.15), 103.5 + FRONT_D - 0.15, landingTop]]);
+      patioRoof(mx(22.5), 11, 103.5, 1, FRONT_D, 10.6 + HOUSE_LIFT, [[mx(17.15), 103.5 + SLAB_D - 0.15, landingTop]]);
       // HOUSE FRONT DOOR: 36″ door on the notch's left-facing wall (lot x 28), 6″ from the street-facing notch wall
       const houseFrontDoor = box(
         mx(28) + 0.03,
@@ -1313,13 +1408,15 @@
       );
       houseFrontDoor.name = "houseFrontDoor";
 
-      function tree(x, z, leafColor, fruit, seed, shape = "round") {
+      const TREE_H = { pear: 14.3, mulberry: 10.4, round: 14 }; // natural heights of the three canopy shapes
+      function tree(x, z, leafColor, fruit, seed, shape = "round", height = TREE_H[shape]) {
         const r = rnd(seed),
           g = new THREE.Group(),
           lm = mat(leafColor, 0.9),
           fm = mat(fruit, 0.5);
-        g.position.set(x, -LIFT - 0.05, z);
-        room.add(g);
+        g.position.set(mx(x), -0.05, z);
+        g.scale.setScalar(height / TREE_H[shape]);
+        site.add(g); 
 
         if (shape === "pear") {
           cyl(0, 4, 0, 0.4, 8, mat(0x6b4a2b, 0.95), "y", g);
@@ -1410,8 +1507,150 @@
         }
       }
 
-      tree(25, 14.163, 0x6f9a3f, 0xb8c454, 3, "pear");
-      tree(37, 8.163, 0x3d6b2f, 0x4a1f3a, 5, "mulberry");
+      tree(23, 12, 0x6f9a3f, 0xb8c454, 3, "pear", 8);
+      tree(10, 6, 0x3d6b2f, 0x4a1f3a, 5, "mulberry", 5);
+      tree(32, 1, 0x4f8a35, 0xf2d230, 7, "round", 20); // lemon
+      tree(42, 22, 0x3f7d2f, 0x8fcf3c, 9, "round", 8); // lime
+      tree(47, 35, 0x4d8a3a, 0xf29a1f, 11, "round", 12); // kumquat
+      
+
+
+      {
+        const white = mat(0xf7f7f4, 1);
+        const R = 1.75;
+        const archPostH = 5.5;
+        const depth = 1.0;
+        const beam = 0.12;
+
+        const arch = new THREE.Group();
+        arch.name = "gardenArch";
+        arch.position.set(mx(40), -0.02, 10);
+        arch.lookAt(mx(49), arch.position.y, 0); // (x, y, z) of the point the arch faces
+        site.add(arch);
+
+        // Four vertical support posts
+        for (const sx of [-R, R]) {
+          for (const sz of [-depth / 2, depth / 2]) {
+            box(sx, archPostH / 2, sz,
+                beam, archPostH, beam, white, arch);
+          }
+        }
+
+        // Curved arch ribs
+        const segments = 32;
+
+        for (const sz of [-depth / 2, depth / 2]) {
+          for (let i = 0; i < segments; i++) {
+            const a1 = i / segments * Math.PI;
+            const a2 = (i + 1) / segments * Math.PI;
+
+            const x1 = R * Math.cos(a1);
+            const y1 = archPostH + R * Math.sin(a1);
+            const x2 = R * Math.cos(a2);
+            const y2 = archPostH + R * Math.sin(a2);
+
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const length = Math.hypot(dx, dy);
+
+            const piece = new THREE.Mesh(
+              new THREE.BoxGeometry(length + 0.02, beam, beam),
+              white
+            );
+
+            piece.position.set(
+              (x1 + x2) / 2,
+              (y1 + y2) / 2,
+              sz
+            );
+
+            piece.rotation.z = Math.atan2(dy, dx);
+            piece.castShadow = true;
+            arch.add(piece);
+          }
+        }
+
+
+        // Side lattice - evenly spaced 45-degree diamond pattern
+        for (const sx of [-R, R]) {
+          const panelHeight = archPostH - 0.25;
+          const panelWidth = depth;
+          const spacing = 0.45;
+
+          // Two crossing diagonal directions
+          for (const direction of [-1, 1]) {
+            for (
+              let offset = -panelHeight;
+              offset <= panelHeight + panelWidth;
+              offset += spacing
+            ) {
+              // Line equation: y = direction * z + offset
+              const candidates = [];
+
+              // Intersections with bottom and top
+              for (const z of [0, panelWidth]) {
+                const y = direction * z + offset;
+                if (y >= 0 && y <= panelHeight) {
+                  candidates.push([y, z]);
+                }
+              }
+
+              // Intersections with left and right
+              for (const y of [0, panelHeight]) {
+                const z = (y - offset) / direction;
+                if (z >= 0 && z <= panelWidth) {
+                  candidates.push([y, z]);
+                }
+              }
+
+              if (candidates.length < 2) continue;
+
+              const a = candidates[0];
+              const b = candidates[1];
+
+              const dy = b[0] - a[0];
+              const dz = b[1] - a[1];
+              const length = Math.hypot(dy, dz);
+
+              if (length < 0.15) continue;
+
+              const piece = new THREE.Mesh(
+                new THREE.BoxGeometry(beam, length, beam),
+                white
+              );
+
+              piece.position.set(
+                sx,
+                0.15 + (a[0] + b[0]) / 2,
+                -panelWidth / 2 + (a[1] + b[1]) / 2
+              );
+
+              piece.rotation.x = Math.atan2(dz, dy);
+              piece.castShadow = true;
+              arch.add(piece);
+            }
+          }
+        }
+
+        // Overhead cross slats
+        for (let i = 0; i <= 12; i++) {
+          const x = -R + (2 * R * i / 12);
+
+          const slat = new THREE.Mesh(
+            new THREE.BoxGeometry(beam, beam, depth),
+            white
+          );
+
+          slat.position.set(
+            x,
+            archPostH + Math.sqrt(Math.max(0, R * R - x * x)),
+            0
+          );
+
+          slat.castShadow = true;
+          arch.add(slat);
+        }
+      }
 
       // controls (new frame)
       const portraitScale = () => (innerWidth < innerHeight ? 1.9 : 1);
@@ -1426,7 +1665,8 @@
       function setCut(v) {
         cut = v;
         wallG.scale.y = v ? 0.3 : 1;
-        $("#cut").textContent = "Walls: " + (v ? "cutaway" : "full");
+        $("#cut").textContent = "Garage walls: " + (v ? "cutaway" : "full");
+        $("#cut").classList.toggle("on", v);
         invalidate(true);
       }
       // Collapse static meshes that share a material into one draw call each. Doors and anything
@@ -1464,15 +1704,24 @@
       box(37, -0.32, (ZRo + 49.663) / 2, 2 * HALF_W + 2 * WALL_T, 0.6, 49.663 - ZRo, yardConcrete, room, 10);
       room.position.set(SHIFT.x, LIFT, SHIFT.z);
       scene.children.filter((o) => o.isPointLight).forEach((p) => p.position.add(room.position));
-      mergeStatic(site, [swingG, houseKitchenDoor, houseFrontDoor, houseRoofG]);
+      mergeStatic(site, [swingG, houseKitchenDoor, houseFrontDoor, houseRoofG, houseWallsFull, houseWallsCut]);
       mergeStatic(houseRoofG);
-      mergeStatic(room, [wallG, ceil, roofG, rollG, kitchenG, bathInG, bathOutG]);
+      mergeStatic(room, [wallG, ceil, roofG, rollG, kitchenG, bathInG, bathOutG, garageDoorG]);
       mergeStatic(wallG);
       mergeStatic(ceil);
       mergeStatic(roofG);
-      setCut(true);
-      view([-10, 42, 128], [34, 1, 58]);
+      setCut(false); // garage walls start up (full height)
+      view([24.5, 45, -50], [24.5, 1, 30]);
       $("#cut").onclick = () => setCut(!cut);
+      let houseCut = false;
+      $("#houseCut").onclick = () => {
+        houseCut = !houseCut;
+        houseWallsFull.visible = !houseCut;
+        houseWallsCut.visible = houseCut;
+        $("#houseCut").textContent = "House walls: " + (houseCut ? "cutaway" : "full");
+        $("#houseCut").classList.toggle("on", houseCut);
+        invalidate(true);
+      };
       $("#houseRoof").onclick = () => {
         houseRoofG.visible = !houseRoofG.visible;
         $("#houseRoof").textContent = "House roof: " + (houseRoofG.visible ? "on" : "off");
@@ -1483,7 +1732,8 @@
       $("#ceil").onclick = () => {
         ceil.visible = !ceil.visible;
         invalidate(true);
-        $("#ceil").textContent = "Roof: " + (ceil.visible ? "on" : "off");
+        $("#ceil").textContent = "Garage roof: " + (ceil.visible ? "on" : "off");
+        $("#ceil").classList.toggle("on", ceil.visible);
       };
       const doors = [
         {
@@ -1500,6 +1750,12 @@
           group: swingG,
           pose: (g, t) => (g.rotation.y = t * 1.5),
           label: (open) => "Gate: " + (open ? "open" : "closed"),
+        },
+        {
+          id: "garage",
+          group: garageDoorG,
+          pose: poseGarageDoor,
+          label: (open) => "Garage door: " + (open ? "open" : "closed"),
         },
       ].map((d) => ({ ...d, t: 0, target: 0, btn: $("#" + d.id) }));
       function setDoor(d, open) {
@@ -1603,7 +1859,7 @@
       });
       cv.addEventListener("webglcontextlost", (e) => {
         e.preventDefault();
-        $("#panel").insertAdjacentHTML("beforeend", "<br><strong>The 3D view was interrupted.</strong> Reloading…");
+        notice("<strong>The 3D view was interrupted.</strong> Reloading…");
         setTimeout(() => location.reload(), 800);
       });
       addEventListener("resize", () => {
