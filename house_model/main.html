@@ -62,10 +62,32 @@
         font-size: 12px;
         line-height: 1.2;
       }
-      #measure {
+      #tools {
         position: absolute;
         top: calc(12px + env(safe-area-inset-top, 0px));
         right: 12px;
+        display: flex;
+        gap: 6px;
+      }
+      #dimLayer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      .dimlbl {
+        position: absolute;
+        left: 0;
+        top: 0;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: #ffffffe6;
+        color: #1b4f9c;
+        border: 1px solid #1b5fc4;
+        font:
+          600 11px system-ui,
+          sans-serif;
+        white-space: nowrap;
       }
       #notice {
         position: absolute;
@@ -129,7 +151,7 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
-    <button id="measure">Measure: off</button>
+    <div id="tools"><button id="dims">Dimensions: off</button><button id="measure">Measure: off</button></div>
     <div id="controls">
       <div class="grp">
         <span>Doors</span>
@@ -204,7 +226,7 @@
       controls.enableDamping = true;
       controls.dampingFactor = 0.07;
       controls.maxPolarAngle = Math.PI * 0.49;
-      controls.minDistance = 3;
+      controls.minDistance = 0.6; // camera near plane is 0.5 ft
       // render on demand: anything that changes the picture calls invalidate()
       let dirty = true,
         shadowDirty = true;
@@ -995,32 +1017,6 @@
         }),
       });
 
-      // Geometry reference (new frame: rear-left fence corner = 0,0)
-      const GZ1 = 0, // rear fence line
-        walkX1 = 24,
-        walkX2 = 28, // 4' walkway, outside the shed's left wall
-        walkZ1 = ZRo, // 15.0
-        walkZ2 = 27.746; // stop at the start of the large slab
-
-      // large slab left of the garage: within 3' of the left fence (x=3) to the garage wall (x=28),
-      // 25' to 70' from the rear fence
-      const slabX1 = 3,
-        slabX2 = 28.333 - WALL_T, // meets the kitchen-side wall's outer face
-        slabZ1 = GZ1 + 27.746, // starts 26′ from the back fence once the block is shifted
-        slabZ2 = GZ1 + 72.246; // ends 2′ short of the house back wall once the block is shifted
-      box(
-        (slabX1 + slabX2) / 2,
-        -0.18,
-        (slabZ1 + slabZ2) / 2,
-        slabX2 - slabX1,
-        0.36,
-        slabZ2 - slabZ1,
-        yardConcrete,
-        room,
-        10,
-      );
-      for (const z of [30, 40, 50, 60]) box((slabX1 + slabX2) / 2, 0.01, z, slabX2 - slabX1, 0.02, 0.05, mat(0x6b6a66));
-
       // ---- patio cover over the garage-door apron ----
       const patioG = new THREE.Group(); // posts + beams (always visible)
       room.add(patioG);
@@ -1099,27 +1095,16 @@
       setRoof(false);
       $("#patio").onclick = () => setRoof(!roofOn);
 
-      // 4' walkway
-      box(
-        (walkX1 + walkX2) / 2,
-        -0.16,
-        (walkZ1 + walkZ2) / 2,
-        walkX2 - walkX1,
-        0.34,
-        walkZ2 - walkZ1,
-        yardConcrete,
-        room,
-        10,
-      );
-      box(walkX1 - 0.05, -0.1, (walkZ1 + walkZ2) / 2, 0.1, 0.12, walkZ2 - walkZ1, mat(0x9a9a95), room);
-      box(walkX2 + 0.05, -0.1, (walkZ1 + walkZ2) / 2, 0.1, 0.12, walkZ2 - walkZ1, mat(0x9a9a95), room);
-
       // ---- lot: 49′ × 135′. Lot x is measured from the rear-left fence corner as seen from the street side,
       // so model x = LOT_W − lotX (the garage's TV wall sits against the high-x fence).
       const LOT_W = 49 * FT,
         LOT_D = 135 * FT,
         mx = (lotX) => LOT_W - lotX,
-        SHIFT = { x: 29.5 - (28.333 - WALL_T), z: -1.746 }, // moves the garage/shed block to its measured spot
+        // The garage/shed/bathroom block is built in its own frame. Its kitchen-side outer wall face (local x) and
+        // front floor edge (local z) are anchored to these lot coordinates; SHIFT is derived from them.
+        GARAGE_LOCAL = { x: 28.333 - WALL_T, z: 49.663 },
+        GARAGE_LOT = { x: 19.5, z: 47.917 },
+        SHIFT = { x: mx(GARAGE_LOT.x) - GARAGE_LOCAL.x, z: GARAGE_LOT.z - GARAGE_LOCAL.z },
         LIFT = 0.1; // garage block sits 1.2″ high so the slab's dip stays above the grass
       const fenceWood = mat(0x6b4a2b, 0.9);
       function fenceRun(x, z, len, alongX, posts, g = site) {
@@ -1135,6 +1120,19 @@
       fenceRun(0, 0, LOT_D, false, 18);
       fenceRun(LOT_W, 0, LOT_D, false, 18);
       box(LOT_W / 2, -0.23, LOT_D / 2, LOT_W, 0.4, LOT_D, grassMat, site, 8);
+
+      // ---- outdoor concrete, in lot coordinates (these used to live in the garage block's own frame) ----
+      const lotBox = (lx0, lx1, z0, z1, y, h, m, u = 0) =>
+        box(mx((lx0 + lx1) / 2), y, (z0 + z1) / 2, lx1 - lx0, h, z1 - z0, m, site, u);
+      const SHED_BACK_Z = ZRo + SHIFT.z, // outer face of the shed's back wall, lot z
+        LARGE_SLAB = { x0: 19.5, x1: 44.416, z0: 26, z1: 70.5 }; // beside the garage, 26′ to 70.5′ from the back fence
+      lotBox(LARGE_SLAB.x0, LARGE_SLAB.x1, LARGE_SLAB.z0, LARGE_SLAB.z1, -0.18 + LIFT, 0.36, yardConcrete, 10);
+      for (let z = LARGE_SLAB.z0 + 10; z < LARGE_SLAB.z1; z += 10)
+        lotBox(LARGE_SLAB.x0, LARGE_SLAB.x1, z, z + 0.05, 0.01 + LIFT, 0.02, mat(0x6b6a66)); // control joints
+      // 4′ walkway along the shed's kitchen-side wall, from the shed's back wall to the large slab
+      lotBox(19.5, 23.5, SHED_BACK_Z, LARGE_SLAB.z0, -0.16 + LIFT, 0.34, yardConcrete, 10);
+      lotBox(23.5, 23.6, SHED_BACK_Z, LARGE_SLAB.z0, -0.1 + LIFT, 0.12, mat(0x9a9a95));
+      lotBox(19.4, 19.5, SHED_BACK_Z, LARGE_SLAB.z0, -0.1 + LIFT, 0.12, mat(0x9a9a95));
 
       // house (hugs the right fence): back wall steps 5′ at 33.75′, front wall has an 18′ × 6′ notch
       const houseShape = new THREE.Shape(
@@ -1414,9 +1412,9 @@
           g = new THREE.Group(),
           lm = mat(leafColor, 0.9),
           fm = mat(fruit, 0.5);
-        g.position.set(mx(x), -0.05, z);
+        g.position.set(mx(x), -0.05, z); // x, z are lot coordinates
         g.scale.setScalar(height / TREE_H[shape]);
-        site.add(g); 
+        site.add(g);
 
         if (shape === "pear") {
           cyl(0, 4, 0, 0.4, 8, mat(0x6b4a2b, 0.95), "y", g);
@@ -1512,143 +1510,90 @@
       tree(32, 1, 0x4f8a35, 0xf2d230, 7, "round", 20); // lemon
       tree(42, 22, 0x3f7d2f, 0x8fcf3c, 9, "round", 8); // lime
       tree(47, 35, 0x4d8a3a, 0xf29a1f, 11, "round", 12); // kumquat
-      
 
-
+      // ---- garden arch: white arbor with diamond-lattice sides and an arched top (rough spot — move it into place).
+      // ARCH.lotX / lotZ place it; ARCH.faces is the lot point its front side faces.
       {
-        const white = mat(0xf7f7f4, 1);
-        const R = 1.75;
-        const archPostH = 5.5;
-        const depth = 1.0;
-        const beam = 0.12;
-
+        const ARCH = { lotX: 40, lotZ: 10, faces: [49, 0] },
+          ARCH_R = 1.75, // half the inside width
+          ARCH_H = 5.5, // height of the posts, where the curve starts
+          ARCH_D = 1.0, // depth front to back
+          BEAM = 0.12;
+        const white = mat(0xf7f7f4, 0.9);
         const arch = new THREE.Group();
         arch.name = "gardenArch";
-        arch.position.set(mx(40), -0.02, 10);
-        arch.lookAt(mx(49), arch.position.y, 0); // (x, y, z) of the point the arch faces
+        arch.position.set(mx(ARCH.lotX), -0.02, ARCH.lotZ);
+        arch.rotation.y = Math.atan2(mx(ARCH.faces[0]) - arch.position.x, ARCH.faces[1] - arch.position.z);
         site.add(arch);
+        const part = (x, y, z, w, h, d) => {
+          const m = box(x, y, z, w, h, d, white, arch);
+          m.castShadow = true;
+          return m;
+        };
 
-        // Four vertical support posts
-        for (const sx of [-R, R]) {
-          for (const sz of [-depth / 2, depth / 2]) {
-            box(sx, archPostH / 2, sz,
-                beam, archPostH, beam, white, arch);
-          }
+        // four posts
+        for (const sx of [-ARCH_R, ARCH_R]) for (const sz of [-ARCH_D / 2, ARCH_D / 2]) part(sx, ARCH_H / 2, sz, BEAM, ARCH_H, BEAM);
+
+        // curved ribs: one extruded arc band per side (an exact curve, no joints)
+        const band = new THREE.Shape();
+        band.absarc(0, 0, ARCH_R + BEAM / 2, 0, Math.PI, false);
+        band.absarc(0, 0, ARCH_R - BEAM / 2, Math.PI, 0, true);
+        band.closePath();
+        const ribGeo = new THREE.ExtrudeGeometry(band, { depth: BEAM, bevelEnabled: false, curveSegments: 32 });
+        for (const sz of [-ARCH_D / 2, ARCH_D / 2]) {
+          const rib = new THREE.Mesh(ribGeo, white);
+          rib.position.set(0, ARCH_H, sz - BEAM / 2);
+          rib.castShadow = true;
+          arch.add(rib);
         }
 
-        // Curved arch ribs
-        const segments = 32;
-
-        for (const sz of [-depth / 2, depth / 2]) {
-          for (let i = 0; i < segments; i++) {
-            const a1 = i / segments * Math.PI;
-            const a2 = (i + 1) / segments * Math.PI;
-
-            const x1 = R * Math.cos(a1);
-            const y1 = archPostH + R * Math.sin(a1);
-            const x2 = R * Math.cos(a2);
-            const y2 = archPostH + R * Math.sin(a2);
-
-            const dx = x2 - x1;
-            const dy = y2 - y1;
-            const length = Math.hypot(dx, dy);
-
-            const piece = new THREE.Mesh(
-              new THREE.BoxGeometry(length + 0.02, beam, beam),
-              white
-            );
-
-            piece.position.set(
-              (x1 + x2) / 2,
-              (y1 + y2) / 2,
-              sz
-            );
-
-            piece.rotation.z = Math.atan2(dy, dx);
-            piece.castShadow = true;
-            arch.add(piece);
-          }
+        // cross slats over the top, following the curve
+        const SLATS = 11;
+        for (let i = 0; i <= SLATS; i++) {
+          const x = -ARCH_R + (2 * ARCH_R * i) / SLATS;
+          part(x, ARCH_H + Math.sqrt(Math.max(0, ARCH_R * ARCH_R - x * x)), 0, BEAM * 0.8, BEAM * 0.8, ARCH_D + BEAM);
         }
 
-
-        // Side lattice - evenly spaced 45-degree diamond pattern
-        for (const sx of [-R, R]) {
-          const panelHeight = archPostH - 0.25;
-          const panelWidth = depth;
-          const spacing = 0.45;
-
-          // Two crossing diagonal directions
-          for (const direction of [-1, 1]) {
-            for (
-              let offset = -panelHeight;
-              offset <= panelHeight + panelWidth;
-              offset += spacing
-            ) {
-              // Line equation: y = direction * z + offset
-              const candidates = [];
-
-              // Intersections with bottom and top
-              for (const z of [0, panelWidth]) {
-                const y = direction * z + offset;
-                if (y >= 0 && y <= panelHeight) {
-                  candidates.push([y, z]);
-                }
-              }
-
-              // Intersections with left and right
-              for (const y of [0, panelHeight]) {
-                const z = (y - offset) / direction;
-                if (z >= 0 && z <= panelWidth) {
-                  candidates.push([y, z]);
-                }
-              }
-
-              if (candidates.length < 2) continue;
-
-              const a = candidates[0];
-              const b = candidates[1];
-
-              const dy = b[0] - a[0];
-              const dz = b[1] - a[1];
-              const length = Math.hypot(dy, dz);
-
-              if (length < 0.15) continue;
-
-              const piece = new THREE.Mesh(
-                new THREE.BoxGeometry(beam, length, beam),
-                white
-              );
-
-              piece.position.set(
-                sx,
-                0.15 + (a[0] + b[0]) / 2,
-                -panelWidth / 2 + (a[1] + b[1]) / 2
-              );
-
-              piece.rotation.x = Math.atan2(dz, dy);
-              piece.castShadow = true;
-              arch.add(piece);
-            }
-          }
+        // side lattice: a diamond pattern on one cut-out (alpha-tested) plane per side, between a top and bottom rail
+        const railLo = 0.3,
+          railHi = ARCH_H - 0.15,
+          panelW = ARCH_D - BEAM,
+          panelH = railHi - railLo - BEAM;
+        for (const sx of [-ARCH_R, ARCH_R]) for (const y of [railLo, railHi]) part(sx, y, 0, BEAM, BEAM, ARCH_D);
+        const COLS = 2, // diamonds across the panel
+          ROWS = Math.round(panelH / (panelW / COLS)); // rows chosen so the diamonds are about square
+        const cv2 = document.createElement("canvas");
+        cv2.width = 128;
+        cv2.height = Math.round((128 * panelH) / panelW);
+        const q = cv2.getContext("2d"),
+          cellW = cv2.width / COLS;
+        q.strokeStyle = "#fff";
+        q.lineWidth = (0.045 * cv2.width) / panelW; // ~½″ slats
+        q.beginPath();
+        for (let i = -ROWS; i <= COLS + ROWS; i++) {
+          q.moveTo(i * cellW, 0);
+          q.lineTo((i + ROWS) * cellW, cv2.height);
+          q.moveTo(i * cellW, 0);
+          q.lineTo((i - ROWS) * cellW, cv2.height);
         }
-
-        // Overhead cross slats
-        for (let i = 0; i <= 12; i++) {
-          const x = -R + (2 * R * i / 12);
-
-          const slat = new THREE.Mesh(
-            new THREE.BoxGeometry(beam, beam, depth),
-            white
-          );
-
-          slat.position.set(
-            x,
-            archPostH + Math.sqrt(Math.max(0, R * R - x * x)),
-            0
-          );
-
-          slat.castShadow = true;
-          arch.add(slat);
+        q.stroke();
+        const latticeTex = new THREE.CanvasTexture(cv2);
+        latticeTex.colorSpace = THREE.SRGBColorSpace;
+        latticeTex.anisotropy = 4;
+        const latticeM = new THREE.MeshStandardMaterial({
+          map: latticeTex,
+          color: 0xf7f7f4,
+          roughness: 0.9,
+          alphaTest: 0.4,
+          alphaToCoverage: true,
+          side: THREE.DoubleSide,
+        });
+        const latticeGeo = new THREE.PlaneGeometry(panelW, panelH).rotateY(Math.PI / 2);
+        for (const sx of [-ARCH_R, ARCH_R]) {
+          const lattice = new THREE.Mesh(latticeGeo, latticeM);
+          lattice.position.set(sx, (railLo + railHi) / 2, 0);
+          lattice.castShadow = true;
+          arch.add(lattice);
         }
       }
 
@@ -1703,7 +1648,7 @@
       // concrete footing band under the walls so the raised block doesn't hover over the grass
       box(37, -0.32, (ZRo + 49.663) / 2, 2 * HALF_W + 2 * WALL_T, 0.6, 49.663 - ZRo, yardConcrete, room, 10);
       room.position.set(SHIFT.x, LIFT, SHIFT.z);
-      scene.children.filter((o) => o.isPointLight).forEach((p) => p.position.add(room.position));
+      scene.children.filter((o) => o.isPointLight).forEach((p) => room.add(p)); // the lights belong to the garage block
       mergeStatic(site, [swingG, houseKitchenDoor, houseFrontDoor, houseRoofG, houseWallsFull, houseWallsCut]);
       mergeStatic(houseRoofG);
       mergeStatic(room, [wallG, ceil, roofG, rollG, kitchenG, bathInG, bathOutG, garageDoorG]);
@@ -1711,7 +1656,7 @@
       mergeStatic(ceil);
       mergeStatic(roofG);
       setCut(false); // garage walls start up (full height)
-      view([24.5, 45, -50], [24.5, 1, 30]);
+      view([24.5, 45, -50], [24.5, 1, 70]); // start behind the lot, looking toward the street
       $("#cut").onclick = () => setCut(!cut);
       let houseCut = false;
       $("#houseCut").onclick = () => {
@@ -1792,6 +1737,20 @@
           .find((h) => h.object.isMesh && !h.object.material.transparent && shown(h.object));
       }
 
+      // zoom speed follows the distance to what you're looking at, not to the old pivot
+      const centerRay = new THREE.Raycaster();
+      renderer.domElement.addEventListener(
+        "wheel",
+        () => {
+          centerRay.setFromCamera(new THREE.Vector2(0, 0), camera);
+          const hit = centerRay
+            .intersectObjects(scene.children, true)
+            .find((h) => h.object.isMesh && !h.object.material.transparent && shown(h.object));
+          if (hit) controls.target.copy(hit.point);
+        },
+        { capture: true },
+      );
+
       // measure tool: click two surfaces to read the straight-line distance
       const ftIn = (d) => {
         const n = Math.round(d * 12);
@@ -1840,6 +1799,109 @@
         invalidate();
       };
 
+      // ---- dimension lines ("Dimensions" button): the main measurements, drawn plan-style. Each length is read from
+      // its two points, so a label can't drift from the model. Points are lot coordinates [lotX, lotZ, y?];
+      // "off" pushes the dimension line away from the object ([dLotX, dLotZ]).
+      const dimsG = new THREE.Group(),
+        dimLayer = document.createElement("div"),
+        dimLabels = [],
+        dimLinePts = [];
+      dimsG.visible = false;
+      scene.add(dimsG);
+      dimLayer.id = "dimLayer";
+      dimLayer.hidden = true;
+      document.body.appendChild(dimLayer);
+      const lotPt = (lx, z, y = 0.3) => new THREE.Vector3(mx(lx), y, z);
+      function addDim(a, b, off = [0, 0]) {
+        const A = lotPt(...a),
+          B = lotPt(...b),
+          A2 = lotPt(a[0] + off[0], a[1] + off[1], a[2]),
+          B2 = lotPt(b[0] + off[0], b[1] + off[1], b[2]);
+        const dir = B2.clone().sub(A2).normalize(),
+          tick = (
+            Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-dir.z, 0, dir.x)
+          ).multiplyScalar(0.5);
+        dimLinePts.push(
+          A,
+          A2,
+          B,
+          B2,
+          A2,
+          B2,
+          A2.clone().sub(tick),
+          A2.clone().add(tick),
+          B2.clone().sub(tick),
+          B2.clone().add(tick),
+        );
+        const el = document.createElement("div");
+        el.className = "dimlbl";
+        el.textContent = ftIn(A.distanceTo(B));
+        dimLayer.appendChild(el);
+        dimLabels.push({ el, pos: A2.clone().add(B2).multiplyScalar(0.5) });
+      }
+      {
+        const gz = GARAGE_LOT.z,
+          gKit = GARAGE_LOT.x,
+          gTV = mx(28.333 + 2 * HALF_W + WALL_T + SHIFT.x), // lot x of the TV-side outer wall
+          gBack = bz - WALL_T / 2 + SHIFT.z, // outer face of the garage's back wall, lot z
+          shedBack = ZRo + SHIFT.z;
+        // lot
+        addDim([0, 0], [49, 0], [0, -5]);
+        addDim([0, 0], [0, 135], [-5, 0]);
+        // garage block
+        addDim([0, gz], [gTV, gz], [0, 3]);
+        addDim([gTV, gz], [gKit, gz], [0, 3]);
+        addDim([mx(45 + SHIFT.x), gz], [mx(29 + SHIFT.x), gz], [0, 6]); // garage door opening
+        addDim([gTV, gz], [gTV, gBack], [-2.5, 0]);
+        addDim([gTV, gBack], [gTV, shedBack], [-2.5, 0]);
+        addDim([gTV, gz, LIFT], [gTV, gz, LIFT + CEIL_H], [-1.5, 0]); // ceiling height
+        // slabs
+        addDim([0, 47.334], [0, 77.5], [-2, 0]); // cambered slab
+        addDim([19.5, 26], [44.416, 26], [0, -3]);
+        addDim([44.416, 26], [44.416, 70.5], [2, 0]);
+        // house
+        addDim([46, 72.5], [49, 72.5], [0, -3]);
+        addDim([33.75, 72.5], [46, 72.5], [0, -3]);
+        addDim([33.75, 72.5], [33.75, 77.5], [-2.5, 0]);
+        addDim([10.167, 77.5], [33.75, 77.5], [0, -10]);
+        addDim([46, 72.5], [46, 109.5], [2, 0]);
+        addDim([10.167, 77.5], [10.167, 103.5], [-3, 0]);
+        addDim([28, 109.5], [46, 109.5], [0, 3]);
+        addDim([46, 109.5, HOUSE_FLOOR_Y], [46, 109.5, HOUSE_H], [1.5, 0]); // wall height above the floor
+        // front door slab and patio, stoop
+        addDim([17, 109.5], [28, 109.5], [0, 3]);
+        addDim([17, 103.5], [17, 109.5], [-2, 0]);
+        addDim([17, 103.5], [17, 103.5 + 7 + 4 / 12], [-4, 0]); // front patio roof depth
+        addDim([19.5, 73], [33.75, 73], [0, -3.5]);
+        addDim([19.5, 73], [19.5, 77.5], [-2, 0]);
+        // driveway
+        addDim([0, 125], [12, 125]);
+        addDim([0, 106], [19, 106]);
+        const lines = new THREE.LineSegments(
+          new THREE.BufferGeometry().setFromPoints(dimLinePts),
+          new THREE.LineBasicMaterial({ color: 0x1b5fc4, depthTest: false }),
+        );
+        lines.renderOrder = 10;
+        lines.frustumCulled = false;
+        dimsG.add(lines);
+      }
+      function placeDimLabels() {
+        if (!dimsG.visible) return;
+        for (const { el, pos } of dimLabels) {
+          const p = pos.clone().project(camera);
+          el.style.transform = `translate(${((p.x + 1) / 2) * innerWidth}px, ${((1 - p.y) / 2) * innerHeight}px) translate(-50%, -50%)`;
+          el.hidden = p.z > 1;
+        }
+      }
+      $("#dims").onclick = () => {
+        dimsG.visible = !dimsG.visible;
+        dimLayer.hidden = !dimsG.visible;
+        $("#dims").textContent = "Dimensions: " + (dimsG.visible ? "on" : "off");
+        $("#dims").classList.toggle("on", dimsG.visible);
+        invalidate();
+        placeDimLabels();
+      };
+
       const cv = renderer.domElement;
       let down = null;
       cv.addEventListener("pointerdown", (e) => {
@@ -1884,6 +1946,7 @@
         }
         renderer.render(scene, camera);
         placeDim();
+        placeDimLabels();
       });
     </script>
   </body>
